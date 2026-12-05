@@ -1,0 +1,28 @@
+# Compiled app and release packages
+NotchX.exe
+.build/
+dist/
+*.zip
+*.pdb
+
+# Local runtime data and credentials
+settings.json
+state.json
+*.log
+.env
+.env.*
+clips/
+captures/
+*.pfx
+*.key
+*.pem
+
+# Editor and OS metadata
+.vs/
+.vscode/
+Thumbs.db
+Desktop.ini
+
+# Local planning notes
+progress.md
+design-system/
