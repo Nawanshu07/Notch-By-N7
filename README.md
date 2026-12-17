@@ -4,7 +4,6 @@
 
 A desktop notch and floating island for Windows, with media controls, frosted Glass and Pure Black surfaces, and bundled Inter typography.
 
-Based on OpenPixel / NotchPixel Deck, originally created by justnightt (https://github.com/JustNightt/OpenPixel).
 
 ## Download
 
