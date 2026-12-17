@@ -518,9 +518,10 @@ namespace NotchX
         public static Bitmap CaptureDesktopRegion(int x, int y, int w, int h)
         {
             if (w <= 0 || h <= 0) return null;
+            Bitmap bmp = null;
             try
             {
-                var bmp = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                bmp = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
                 using (var g = Graphics.FromImage(bmp))
                 {
                     g.CopyFromScreen(x, y, 0, 0, new System.Drawing.Size(w, h), CopyPixelOperation.SourceCopy);
@@ -529,6 +530,7 @@ namespace NotchX
             }
             catch (Exception)
             {
+                if (bmp != null) bmp.Dispose();
                 return null;
             }
         }

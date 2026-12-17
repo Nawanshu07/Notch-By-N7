@@ -77,19 +77,35 @@ namespace NotchX
             }
 
             double omega = (2.0 * Math.PI) / Math.Max(0.08, ResponseSec);
-            double stiffness = omega * omega;
-            double damping = 2.0 * Math.Max(0.30, DampingRatio) * omega;
-
-            // Sub-step at <= 2ms for ultra-clean integration at 144Hz+
-            double remaining = Math.Min(0.1, Math.Max(0.001, dt));
-            while (remaining > 0.0)
+            // Exact damped-spring solution. Retain velocity across reversals, regardless
+            // of how many display frames elapsed since the previous callback.
+            double zeta = Math.Max(0.30, DampingRatio);
+            double decay = zeta * omega;
+            double x = Value - Target;
+            double v = Velocity;
+            double c, s;
+            if (Math.Abs(zeta - 1) < 1e-6)
             {
-                double h = Math.Min(0.002, remaining);
-                double accel = stiffness * (Target - Value) - damping * Velocity;
-                Velocity += accel * h;
-                Value += Velocity * h;
-                remaining -= h;
+                c = Math.Exp(-omega * dt);
+                s = c * dt;
             }
+            else if (zeta < 1)
+            {
+                double frequency = omega * Math.Sqrt(1 - zeta * zeta);
+                double envelope = Math.Exp(-decay * dt);
+                c = envelope * Math.Cos(frequency * dt);
+                s = envelope * Math.Sin(frequency * dt) / frequency;
+            }
+            else
+            {
+                double rate = omega * Math.Sqrt(zeta * zeta - 1);
+                double slow = Math.Exp((-decay + rate) * dt);
+                double fast = Math.Exp((-decay - rate) * dt);
+                c = (slow + fast) / 2;
+                s = (slow - fast) / (2 * rate);
+            }
+            Value = Target + x * c + (v + decay * x) * s;
+            Velocity = v * c - (omega * omega * x + decay * v) * s;
 
             if (IsSettled)
             {
@@ -119,6 +135,7 @@ namespace NotchX
         public readonly SpringValue HideProgress;
         public readonly SpringValue ToastProgress;
         public readonly SpringValue TabFade;
+        public readonly SpringValue ContentScale;
 
         public bool IsShapeSettled
         {
@@ -138,6 +155,7 @@ namespace NotchX
             HideProgress = new SpringValue(0.0, 0.38, 0.92, 0.0008);
             ToastProgress = new SpringValue(0.0, 0.40, 0.84, 0.001);
             TabFade = new SpringValue(1.0, 0.28, 0.94, 0.002);
+            ContentScale = new SpringValue(1.0, 0.30, 0.94, 0.001);
             wallClock.Start();
         }
 
@@ -179,8 +197,8 @@ namespace NotchX
             lastRenderTime = rt;
 
             // Integrate elapsed time directly so a delayed frame does not slow the transition.
-            double dt = Math.Max(0.001, Math.Min(0.1, rawDt));
-            lastFrameInterval = dt;
+            double dt = Math.Min(1.0, rawDt);
+            if (dt <= 1.0 / 30) lastFrameInterval = dt;
 
             bool shapeChanged = false;
             shapeChanged |= Width.Step(dt);
@@ -195,6 +213,7 @@ namespace NotchX
             anyActive |= HideProgress.Step(dt);
             anyActive |= ToastProgress.Step(dt);
             anyActive |= TabFade.Step(dt);
+            anyActive |= ContentScale.Step(dt);
 
             double nowSec = wallClock.Elapsed.TotalSeconds;
             if (onFrame != null) onFrame(nowSec, dt, shapeChanged);

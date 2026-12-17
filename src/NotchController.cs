@@ -43,6 +43,7 @@ namespace NotchX
         private readonly TelemetryService telemetry = new TelemetryService();
         private readonly AiMonitorService aiMonitor = new AiMonitorService();
 
+        private readonly TextBlock repeatOne;
         private readonly Stopwatch focusWatch = new Stopwatch();
         private readonly DispatcherTimer tick = new DispatcherTimer();
         private readonly Forms.NotifyIcon tray = new Forms.NotifyIcon();
@@ -50,12 +51,18 @@ namespace NotchX
         private readonly System.Drawing.Icon appIcon;
 
         private readonly SpringAnimator animator;
-        private readonly TranslateTransform tabTransition = new TranslateTransform();
+        private readonly TranslateTransform incomingSlide = new TranslateTransform();
+        private readonly TranslateTransform outgoingSlide = new TranslateTransform();
+        private FrameworkElement outgoingPanel;
+        private readonly TranslateTransform tabsOffset = new TranslateTransform();
+        private readonly TranslateTransform actionsOffset = new TranslateTransform();
+        private double slideDirection, outgoingOpacity, headerOffset, outgoingStart;
+        private SettingsWindow settingsWindow;
         private SolidColorBrush visualizerBrush;
         private bool backdropCapturePending, audioSamplePending, disposed;
 
         // Core shell elements
-        private readonly Grid pillHost, clippedSurface, compactLayer, expandedLayer, moduleHost, toastStrip;
+        private readonly Grid pillHost, clippedSurface, compactLayer, expandedLayer, toastStrip;
         private readonly Border shadowPlate;
         private readonly Button compactBtn;
         private readonly Path shellFill, shellRim, modeToggleIcon, playIcon, shuffleIcon, repeatIcon;
@@ -66,22 +73,28 @@ namespace NotchX
         private readonly TranslateTransform shadowTranslate, compactTranslate, expandedTranslate, hideSlideTransform;
 
         // Compact elements
-        private readonly Path compactMark;
-        private readonly Border compactArtWrap, compactArt, toastBarBg, toastBarFill;
+        private readonly Grid compactArtWrap;
+        private readonly Border compactArt, toastBarBg, toastBarFill;
         private readonly TextBlock compactStatusText, toastLabel;
         private readonly Canvas visualizerCanvas;
+        private readonly Grid restRow, daySymbol, batteryGlyph;
+        private readonly Path moonSymbol, sunSymbol, chargeBolt, noteSymbol;
+        private readonly Border batteryLevel;
+        private readonly TextBlock restTime, restDate, restDetail;
 
         // Header & tabs
         private readonly StackPanel tabStrip;
         private readonly Button modeToggleBtn, collapseBtn;
         private readonly TextBlock modeToggleLabel;
         private readonly Dictionary<PanelTab, Grid> tabPanels = new Dictionary<PanelTab, Grid>();
-        private readonly Dictionary<PanelTab, UIElement> tabControls = new Dictionary<PanelTab, UIElement>();
+        private readonly Dictionary<PanelTab, FrameworkElement> tabControls = new Dictionary<PanelTab, FrameworkElement>();
         private readonly Dictionary<PanelTab, Button> tabButtons = new Dictionary<PanelTab, Button>();
 
         // Media tab
         private readonly Border mediaArt, lyricsBar;
-        private readonly TextBlock mediaSourceBadge, progressStyleLabel, mediaTrack, mediaArtist;
+        private readonly Grid timeline, discFallback;
+        private readonly StackPanel transport;
+        private readonly TextBlock mediaSourceBadge, mediaTrack, mediaArtist;
         private readonly TextBlock lyricCurrentLine, lyricNextLine, lyricsToggleLabel, mediaElapsed, mediaDuration;
         private readonly Button shuffleBtn, prevBtn, playBtn, nextBtn, repeatBtn, progressStyleCycleBtn, toggleFullLyricsBtn;
         private readonly Canvas progressCanvas;
@@ -142,18 +155,20 @@ namespace NotchX
         private readonly Button aiAskBtn;
         private List<AiToolInfo> aiTools = new List<AiToolInfo>();
 
-        // Settings tab
-        private readonly Button setModeNotchBtn, setModeIslandBtn, toggleVizStyleBtn, cycleFocusDurBtn, cycleMotionBtn, setSaveCityBtn;
-        private readonly WrapPanel themeSwatchesPanel, restingModePanel, behaviorTogglesPanel;
-        private readonly TextBox setWeatherCityInput;
-
         // State
         private PanelTab activeTab = PanelTab.Media;
         private bool expanded;
         private bool hovered;
         private bool openedByHover;
         private bool fullscreenHidden;
-        private bool focusFinished;
+        private bool focusFinished, onBreak;
+        private int sessionSeconds;
+        private readonly Border focusRail;
+        private readonly ScaleTransform focusProgress;
+        private MediaSnapshot scrubTrack;
+        private double scrubRatio;
+        private readonly Geometry playGlyph = Geometry.Parse("M8,5 V19 L19,12 Z");
+        private readonly Geometry pauseGlyph = Geometry.Parse("M6,5 H10 V19 H6 Z M14,5 H18 V19 H14 Z");
         private bool hotkeysRegistered;
         private bool clipboardListening;
         private bool suppressDeactivateCollapse;
@@ -188,8 +203,7 @@ namespace NotchX
             compactBtn = Find<Button>("CompactBtn");
             compactLayer = Find<Grid>("CompactLayer");
             expandedLayer = Find<Grid>("ExpandedLayer");
-            moduleHost = Find<Grid>("ModuleHost");
-            moduleHost.RenderTransform = tabTransition;
+
             toastStrip = Find<Grid>("ToastStrip");
             shellFill = Find<Path>("ShellFill");
             shellRim = Find<Path>("ShellRim");
@@ -208,13 +222,23 @@ namespace NotchX
             expandedTranslate = Find<TranslateTransform>("ExpandedTranslate");
             hideSlideTransform = Find<TranslateTransform>("HideSlideTransform");
 
-            compactMark = Find<Path>("CompactMark");
-            compactArtWrap = Find<Border>("CompactArtWrap");
+            compactArtWrap = Find<Grid>("CompactArtWrap");
             compactArt = Find<Border>("CompactArt");
             compactStatusText = Find<TextBlock>("CompactStatusText");
             toastLabel = Find<TextBlock>("ToastLabel");
             toastBarBg = Find<Border>("ToastBarBg");
             toastBarFill = Find<Border>("ToastBarFill");
+            restRow = Find<Grid>("RestRow");
+            daySymbol = Find<Grid>("DaySymbol");
+            batteryGlyph = Find<Grid>("BatteryGlyph");
+            moonSymbol = Find<Path>("MoonSymbol");
+            sunSymbol = Find<Path>("SunSymbol");
+            noteSymbol = Find<Path>("NoteSymbol");
+            chargeBolt = Find<Path>("ChargeBolt");
+            batteryLevel = Find<Border>("BatteryLevel");
+            restTime = Find<TextBlock>("RestTime");
+            restDate = Find<TextBlock>("RestDate");
+            restDetail = Find<TextBlock>("RestDetail");
             visualizerCanvas = Find<Canvas>("VisualizerCanvas");
 
             tabStrip = Find<StackPanel>("TabStrip");
@@ -224,21 +248,22 @@ namespace NotchX
             collapseBtn = Find<Button>("CollapseBtn");
 
             // Tab panels
-            tabControls[PanelTab.Media] = Find<UIElement>("PanelMedia");
-            tabControls[PanelTab.Widgets] = Find<UIElement>("PanelWidgets");
-            tabControls[PanelTab.Shelf] = Find<UIElement>("PanelShelf");
-            tabControls[PanelTab.Clipboard] = Find<UIElement>("PanelClipboard");
-            tabControls[PanelTab.Controls] = Find<UIElement>("PanelControls");
-            tabControls[PanelTab.Terminal] = Find<UIElement>("PanelTerminal");
-            tabControls[PanelTab.GitHub] = Find<UIElement>("PanelGitHub");
-            tabControls[PanelTab.AI] = Find<UIElement>("PanelAI");
-            tabControls[PanelTab.Settings] = Find<UIElement>("PanelSettings");
+            tabControls[PanelTab.Media] = Find<FrameworkElement>("PanelMedia");
+            tabControls[PanelTab.Widgets] = Find<FrameworkElement>("PanelWidgets");
+            tabControls[PanelTab.Shelf] = Find<FrameworkElement>("PanelShelf");
+            tabControls[PanelTab.Clipboard] = Find<FrameworkElement>("PanelClipboard");
+            tabControls[PanelTab.Controls] = Find<FrameworkElement>("PanelControls");
+            tabControls[PanelTab.Terminal] = Find<FrameworkElement>("PanelTerminal");
+            tabControls[PanelTab.GitHub] = Find<FrameworkElement>("PanelGitHub");
+            tabControls[PanelTab.AI] = Find<FrameworkElement>("PanelAI");
 
             // Media
+            timeline = Find<Grid>("Timeline");
+            discFallback = Find<Grid>("DiscFallback");
+            transport = Find<StackPanel>("Transport");
             mediaArt = Find<Border>("MediaArt");
             lyricsBar = Find<Border>("LyricsBar");
             mediaSourceBadge = Find<TextBlock>("MediaSourceBadge");
-            progressStyleLabel = Find<TextBlock>("ProgressStyleLabel");
             mediaTrack = Find<TextBlock>("MediaTrack");
             mediaArtist = Find<TextBlock>("MediaArtist");
             lyricCurrentLine = Find<TextBlock>("LyricCurrentLine");
@@ -254,6 +279,7 @@ namespace NotchX
             nextBtn = Find<Button>("NextBtn");
             repeatBtn = Find<Button>("RepeatBtn");
             repeatIcon = Find<Path>("RepeatIcon");
+            repeatOne = Find<TextBlock>("RepeatOne");
             progressStyleCycleBtn = Find<Button>("ProgressStyleCycleBtn");
             toggleFullLyricsBtn = Find<Button>("ToggleFullLyricsBtn");
             progressCanvas = Find<Canvas>("ProgressCanvas");
@@ -261,6 +287,8 @@ namespace NotchX
             // Widgets
             focusStatusText = Find<TextBlock>("FocusStatusText");
             focusCountdownText = Find<TextBlock>("FocusCountdownText");
+            focusRail = Find<Border>("FocusRail");
+            focusProgress = (ScaleTransform)Find<Border>("FocusFill").RenderTransform;
             focusStartBtn = Find<Button>("FocusStartBtn");
             focusResetBtn = Find<Button>("FocusResetBtn");
             weatherIconPath = Find<Path>("WeatherIconPath");
@@ -331,18 +359,6 @@ namespace NotchX
             aiPromptInput = Find<TextBox>("AiPromptInput");
             aiAskBtn = Find<Button>("AiAskBtn");
 
-            // Settings
-            setModeNotchBtn = Find<Button>("SetModeNotchBtn");
-            setModeIslandBtn = Find<Button>("SetModeIslandBtn");
-            themeSwatchesPanel = Find<WrapPanel>("ThemeSwatchesPanel");
-            restingModePanel = Find<WrapPanel>("RestingModePanel");
-            toggleVizStyleBtn = Find<Button>("ToggleVizStyleBtn");
-            cycleFocusDurBtn = Find<Button>("CycleFocusDurBtn");
-            cycleMotionBtn = Find<Button>("CycleMotionBtn");
-            behaviorTogglesPanel = Find<WrapPanel>("BehaviorTogglesPanel");
-            setWeatherCityInput = Find<TextBox>("SetWeatherCityInput");
-            setSaveCityBtn = Find<Button>("SetSaveCityBtn");
-
             bool isIsland = settings.Shape == (int)NotchShape.Island;
             double cw = GetCompactWidth();
             double ch = GetCompactHeight();
@@ -350,9 +366,11 @@ namespace NotchX
 
             appIcon = System.Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location);
             SetupTray();
+            tabStrip.RenderTransform = tabsOffset;
+            Find<StackPanel>("HeaderActions").RenderTransform = actionsOffset;
+            ButtonMotion.AttachTree(expandedLayer, GetMotionScale);
             BuildTabStrip();
             BuildClipFilterBar();
-            BuildSettingsControls();
             LoadPersistedShelfAndClips();
             WireEvents();
             ApplyTheme(false);
@@ -378,6 +396,7 @@ namespace NotchX
             media.Refresh();
             telemetry.Sample();
 
+            UpdateCompactTicker();
             // Render initial shell immediately before first animation frame
             OnAnimationFrame(0, 0.007, true);
 
@@ -392,8 +411,8 @@ namespace NotchX
         private double GetCompactWidth()
         {
             if (expanded) return GetExpandedSize(activeTab).Width;
-            double baseW = settings.SlimIdle ? 174.0 : 228.0;
-            if (DateTime.UtcNow < toastUntil) baseW = 264.0;
+            double baseW = settings.SlimIdle ? settings.CompactWidth * 174.0 / 228.0 : settings.CompactWidth;
+            if (DateTime.UtcNow < toastUntil) baseW = Math.Max(baseW, 264.0);
             if (hovered) baseW += 22.0;
             return baseW;
         }
@@ -401,16 +420,32 @@ namespace NotchX
         private double GetCompactHeight()
         {
             if (expanded) return GetExpandedSize(activeTab).Height;
-            double baseH = settings.SlimIdle ? 25.0 : 34.0;
+            double baseH = settings.SlimIdle ? Math.Min(25.0, settings.CompactHeight) : settings.CompactHeight;
             if (hovered) baseH += 5.0;
             return baseH;
         }
 
         private Size GetExpandedSize(PanelTab tab)
         {
+            Size size = GetBaseExpandedSize(tab);
+            double scale = ExpandedContentScale(tab);
+            return new Size(size.Width * scale, size.Height * scale);
+        }
+
+        private double ExpandedContentScale(PanelTab tab)
+        {
+            Size size = GetBaseExpandedSize(tab);
+            return Math.Min(settings.ExpandedSizePercent / 100.0,
+                Math.Min((HostWidth - 40) / size.Width, (HostHeight - 48) / size.Height));
+        }
+
+        private Size GetBaseExpandedSize(PanelTab tab)
+        {
             switch (tab)
             {
-                case PanelTab.Media: return new Size(518, fullLyricsExpanded ? 298 : 222);
+                case PanelTab.Media:
+                    return new Size(518, 154 + (timeline.Visibility == Visibility.Visible ? 26 : 0)
+                        + (lyricsBar.Visibility == Visibility.Visible ? (fullLyricsExpanded ? 78 : 46) : 0));
                 case PanelTab.Widgets: return new Size(578, 266);
                 case PanelTab.Shelf: return new Size(554, 266);
                 case PanelTab.Clipboard: return new Size(564, 282);
@@ -425,6 +460,7 @@ namespace NotchX
 
         private void WireEvents()
         {
+            window.Closed += delegate { if (settingsWindow != null) settingsWindow.View.Close(); };
             window.SourceInitialized += delegate
             {
                 handle = new WindowInteropHelper(window).Handle;
@@ -442,7 +478,13 @@ namespace NotchX
             };
             window.PreviewKeyDown += delegate(object s, KeyEventArgs e)
             {
-                if (e.Key == Key.Escape && expanded)
+                if (expanded && e.Key == Key.Tab &&
+                    (Keyboard.Modifiers == ModifierKeys.Control || Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift)))
+                {
+                    CycleTab((Keyboard.Modifiers & ModifierKeys.Shift) != 0 ? -1 : 1);
+                    e.Handled = true;
+                }
+                else if (e.Key == Key.Escape && expanded)
                 {
                     Collapse();
                     e.Handled = true;
@@ -498,8 +540,11 @@ namespace NotchX
                 if (e.Data.GetDataPresent(DataFormats.FileDrop))
                 {
                     e.Effects = DragDropEffects.Copy;
-                    if (!expanded) Open(PanelTab.Shelf);
-                    else SelectTab(PanelTab.Shelf, true);
+                    if (tabButtons.ContainsKey(PanelTab.Shelf))
+                    {
+                        if (!expanded) Open(PanelTab.Shelf);
+                        else SelectTab(PanelTab.Shelf, true);
+                    }
                 }
                 else e.Effects = DragDropEffects.None;
                 e.Handled = true;
@@ -527,38 +572,40 @@ namespace NotchX
             {
                 settings.ProgressStyle = (settings.ProgressStyle + 1) % 4;
                 StorageManager.SaveSettings(settings);
-                progressStyleLabel.Text = ((ProgressBarStyle)settings.ProgressStyle).ToString();
+                progressStyleCycleBtn.ToolTip = "Change progress style · " + (ProgressBarStyle)settings.ProgressStyle;
                 RenderMediaProgress();
             };
             toggleFullLyricsBtn.Click += delegate
             {
                 fullLyricsExpanded = !fullLyricsExpanded;
-                lyricsToggleLabel.Text = fullLyricsExpanded ? "Compact" : "Lyrics";
                 UpdateLyricsDisplay();
-                UpdateTargetGeometry();
             };
-            progressCanvas.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e)
+            progressCanvas.MouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e)
             {
                 var m = media.Current;
-                if (!m.HasTimeline || m.Duration.TotalSeconds <= 1 || progressCanvas.ActualWidth <= 10) return;
-                double ratio = Math.Max(0.0, Math.Min(1.0, e.GetPosition(progressCanvas).X / progressCanvas.ActualWidth));
-                media.SeekTo(TimeSpan.FromSeconds(m.Duration.TotalSeconds * ratio));
-                RenderMediaProgress();
+                if (!m.CanSeek || m.Duration <= TimeSpan.Zero || progressCanvas.ActualWidth <= 10 || !progressCanvas.CaptureMouse()) return;
+                scrubTrack = m;
+                PreviewSeek(e.GetPosition(progressCanvas).X);
+                e.Handled = true;
             };
+            progressCanvas.MouseMove += delegate(object sender, MouseEventArgs e)
+            {
+                if (scrubTrack != null) PreviewSeek(e.GetPosition(progressCanvas).X);
+            };
+            progressCanvas.MouseLeftButtonUp += delegate(object sender, MouseButtonEventArgs e)
+            {
+                if (scrubTrack == null) return;
+                PreviewSeek(e.GetPosition(progressCanvas).X);
+                var m = media.Current;
+                if (CanFinishSeek(m)) media.SeekTo(m, TimeSpan.FromSeconds(m.Duration.TotalSeconds * scrubRatio));
+                CancelSeek();
+                e.Handled = true;
+            };
+            progressCanvas.LostMouseCapture += delegate { scrubTrack = null; };
 
             // Focus & Widgets
-            focusStartBtn.Click += delegate
-            {
-                if (focusFinished) { focusWatch.Reset(); focusFinished = false; }
-                if (focusWatch.IsRunning) focusWatch.Stop(); else focusWatch.Start();
-                UpdateFocusUI();
-            };
-            focusResetBtn.Click += delegate
-            {
-                focusWatch.Reset();
-                focusFinished = false;
-                UpdateFocusUI();
-            };
+            focusStartBtn.Click += delegate { ToggleFocus(); };
+            focusResetBtn.Click += delegate { ResetFocus(); };
             weatherRefreshBtn.Click += delegate
             {
                 weather.Refresh(settings.WeatherCity, true, OnWeatherUpdated);
@@ -643,11 +690,7 @@ namespace NotchX
             {
                 Collapse();
                 var scr = Native.GetTargetScreen(settings.MonitorIndex);
-                OverlayTools.LaunchRegionSnip(scr, delegate(string savedPath)
-                {
-                    AddShelfPaths(new[] { savedPath });
-                    ShowToast("Screenshot Saved & Copied", -1);
-                });
+                OverlayTools.LaunchRegionSnip(scr, OnRegionCaptured);
             };
             ctrlColorBtn.Click += delegate
             {
@@ -745,44 +788,14 @@ namespace NotchX
                 if (e.Key == Key.Enter) { RunAiPrompt(); e.Handled = true; }
             };
 
-            // Settings
-            setModeNotchBtn.Click += delegate { SetShapeMode(NotchShape.Notch); };
-            setModeIslandBtn.Click += delegate { SetShapeMode(NotchShape.Island); };
-            toggleVizStyleBtn.Click += delegate
-            {
-                settings.VisualizerStyle = settings.VisualizerStyle == (int)VisualizerStyle.Pixels
-                    ? (int)VisualizerStyle.Bars
-                    : (int)VisualizerStyle.Pixels;
-                StorageManager.SaveSettings(settings);
-                toggleVizStyleBtn.Content = "Visualizer: " + ((VisualizerStyle)settings.VisualizerStyle).ToString();
-            };
-            cycleFocusDurBtn.Click += delegate
-            {
-                int[] presets = new[] { 15, 25, 45, 60 };
-                int next = 25;
-                for (int i = 0; i < presets.Length; i++)
-                {
-                    if (presets[i] == settings.FocusMinutes) { next = presets[(i + 1) % presets.Length]; break; }
-                }
-                settings.FocusMinutes = next;
-                StorageManager.SaveSettings(settings);
-                cycleFocusDurBtn.Content = "Focus: " + next + "m";
-                if (!focusWatch.IsRunning) UpdateFocusUI();
-            };
-            cycleMotionBtn.Click += delegate
-            {
-                settings.MotionPreset = (settings.MotionPreset + 1) % 3;
-                StorageManager.SaveSettings(settings);
-                cycleMotionBtn.Content = "Motion: " + MotionPresetLabel();
-                ShowToast("Motion: " + MotionPresetLabel(), -1);
-            };
-            setSaveCityBtn.Click += delegate
-            {
-                settings.WeatherCity = setWeatherCityInput.Text.Trim();
-                StorageManager.SaveSettings(settings);
-                weather.Refresh(settings.WeatherCity, true, OnWeatherUpdated);
-                ShowToast("Weather city updated", -1);
-            };
+        }
+
+        private void OnRegionCaptured(string file, bool copied)
+        {
+            if (disposed) return;
+            if (file == null) { ShowToast("Screenshot could not be saved", -1); return; }
+            AddShelfPaths(new[] { file });
+            ShowToast(copied ? "Screenshot saved and copied" : "Saved · clipboard unavailable", -1);
         }
 
         private void SetupTray()
@@ -790,22 +803,19 @@ namespace NotchX
             tray.Icon = appIcon;
             tray.Text = "NotchX — Dynamic Island & Notch";
             trayMenu.Items.Add("Open NotchX").Click += delegate { Open(activeTab); };
+            trayMenu.Items.Add("Settings").Click += delegate { ShowSettingsWindow(); };
             trayMenu.Items.Add("Switch Notch / Island").Click += delegate { ToggleNotchIslandMode(); };
             trayMenu.Items.Add("Region Screenshot").Click += delegate
             {
                 var scr = Native.GetTargetScreen(settings.MonitorIndex);
-                OverlayTools.LaunchRegionSnip(scr, delegate(string savedPath)
-                {
-                    AddShelfPaths(new[] { savedPath });
-                    ShowToast("Screenshot Saved", -1);
-                });
+                OverlayTools.LaunchRegionSnip(scr, OnRegionCaptured);
             };
             trayMenu.Items.Add("Screen Color Picker").Click += delegate
             {
                 var scr = Native.GetTargetScreen(settings.MonitorIndex);
                 OverlayTools.LaunchColorPicker(scr, delegate(string hex) { ShowToast("Picked " + hex, -1); });
             };
-            trayMenu.Items.Add("Radial File Convert (Alt+Q)").Click += delegate { TriggerRadialConvert(); };
+            trayMenu.Items.Add("Radial File Convert").Click += delegate { TriggerRadialConvert(); };
 
             var startup = new Forms.ToolStripMenuItem("Start at sign-in");
             trayMenu.Items.Add(startup);
@@ -832,6 +842,20 @@ namespace NotchX
             tray.Visible = true;
         }
 
+        private void CycleTab(int direction)
+        {
+            int count = (int)PanelTab.Settings;
+            for (int step = 1; step < count; step++)
+            {
+                var next = (PanelTab)(((int)activeTab + direction * step + count) % count);
+                Button button;
+                if (!tabButtons.TryGetValue(next, out button)) continue;
+                button.Focus();
+                SelectTab(next, true);
+                return;
+            }
+        }
+
         private void BuildTabStrip()
         {
             tabStrip.Children.Clear();
@@ -839,15 +863,15 @@ namespace NotchX
 
             var defs = new[]
             {
-                new { Tab = PanelTab.Media, Name = "Media", Icon = "M12,3 V13.55 A4,4 0 1,0 14,17 V7 H18 V3 H12 Z" },
-                new { Tab = PanelTab.Widgets, Name = "Widgets", Icon = "M3,3 H11 V11 H3 Z M13,3 H21 V11 H13 Z M3,13 H11 V21 H3 Z M13,13 H21 V21 H13 Z" },
-                new { Tab = PanelTab.Shelf, Name = "Shelf", Icon = "M10,4 H4 C2.9,4 2,4.9 2,6 V18 C2,19.1 2.9,20 4,20 H20 C21.1,20 22,19.1 22,18 V8 C22,6.9 21.1,6 20,6 H12 L10,4 Z" },
-                new { Tab = PanelTab.Clipboard, Name = "Clips", Icon = "M19,3 H14.82 C14.4,1.84 13.3,1 12,1 C10.7,1 9.6,1.84 9.18,3 H5 C3.9,3 3,3.9 3,5 V19 C3,20.1 3.9,21 5,21 H19 C20.1,21 21,20.1 21,19 V5 C21,3.9 20.1,3 19,3 Z M12,3 A1,1 0 1,1 12,5 A1,1 0 1,1 12,3 Z" },
-                new { Tab = PanelTab.Controls, Name = "Controls", Icon = "M3,17 V19 H9 V17 H3 Z M3,5 V7 H13 V5 H3 Z M13,21 V19 H21 V17 H13 V15 H11 V21 H13 Z M7,9 V11 H3 V13 H7 V15 H9 V9 H7 Z M21,13 V11 H11 V13 H21 Z M15,9 H17 V7 H21 V5 H17 V3 H15 V9 Z" },
-                new { Tab = PanelTab.Terminal, Name = "Term", Icon = "M4,4 H20 C21.1,4 22,4.9 22,6 V18 C22,19.1 21.1,20 20,20 H4 C2.9,20 2,19.1 2,18 V6 C2,4.9 2.9,4 4,4 Z M6,9 L10,12 L6,15 V13.2 L8.3,12 L6,10.8 V9 Z M11,15 H17 V13.5 H11 V15 Z" },
+                new { Tab = PanelTab.Media, Name = "Media", Icon = "M8,16 V5 L20,2 V14 M8,8 L20,5 M8,16 A3.3,3 0 1,1 1.4,16 A3.3,3 0 1,1 8,16 M20,14 A3.3,3 0 1,1 13.4,14 A3.3,3 0 1,1 20,14" },
+                new { Tab = PanelTab.Widgets, Name = "Widgets", Icon = "M2,2 H9 V9 H2 Z M14,2 H21 V9 H14 Z M2,14 H9 V21 H2 Z M14,14 H21 V21 H14 Z" },
+                new { Tab = PanelTab.Shelf, Name = "Shelf", Icon = "M2,6 Q2,4 4,4 H9 L12,7 H20 Q22,7 22,9 V18 Q22,20 20,20 H4 Q2,20 2,18 Z M3,10 H21" },
+                new { Tab = PanelTab.Clipboard, Name = "Clips", Icon = "M8,5 H5 Q4,5 4,7 V20 Q4,22 6,22 H18 Q20,22 20,20 V7 Q20,5 18,5 H16 M8,3 H16 V8 H8 Z M9,13 H15 M9,17 H13" },
+                new { Tab = PanelTab.Controls, Name = "Controls", Icon = "M2,6 H6 M12,6 H22 M2,18 H12 M18,18 H22 M6,6 A3,3 0 1,1 12,6 A3,3 0 1,1 6,6 M12,18 A3,3 0 1,1 18,18 A3,3 0 1,1 12,18" },
+                new { Tab = PanelTab.Terminal, Name = "Terminal", Icon = "M3,5 L10,12 L3,19 M12,19 H21" },
                 new { Tab = PanelTab.GitHub, Name = "GitHub", Icon = "M12,2 A10,10 0 0,0 8.84,21.5 C9.34,21.58 9.5,21.27 9.5,21 V19.31 C6.73,19.91 6.14,17.97 6.14,17.97 C5.68,16.81 5.03,16.5 5.03,16.5 C4.12,15.88 5.1,15.9 5.1,15.9 C6.1,15.97 6.63,16.93 6.63,16.93 C7.5,18.45 8.97,18 9.54,17.76 C9.63,17.11 9.89,16.67 10.17,16.42 C7.95,16.17 5.62,15.31 5.62,11.5 C5.62,10.39 6,9.5 6.65,8.79 C6.55,8.54 6.2,7.5 6.75,6.15 C6.75,6.15 7.59,5.88 9.5,7.17 C10.29,6.95 11.15,6.84 12,6.84 C12.85,6.84 13.71,6.95 14.5,7.17 C16.41,5.88 17.25,6.15 17.25,6.15 C17.8,7.5 17.45,8.54 17.35,8.79 C18,9.5 18.38,10.39 18.38,11.5 C18.38,15.32 16.04,16.16 13.81,16.41 C14.17,16.72 14.5,17.33 14.5,18.26 V21 C14.5,21.27 14.66,21.59 15.17,21.5 A10,10 0 0,0 12,2 Z" },
-                new { Tab = PanelTab.AI, Name = "AI", Icon = "M12,2 L14.4,9.6 L22,12 L14.4,14.4 L12,22 L9.6,14.4 L2,12 L9.6,9.6 Z" },
-                new { Tab = PanelTab.Settings, Name = "Setup", Icon = "M19.14,12.94 C19.18,12.64 19.2,12.33 19.2,12 C19.2,11.67 19.18,11.36 19.14,11.06 L21.16,9.48 C21.34,9.34 21.39,9.07 21.28,8.87 L19.36,5.55 C19.24,5.35 18.99,5.27 18.77,5.35 L16.39,6.31 C15.89,5.93 15.36,5.61 14.77,5.37 L14.41,2.84 C14.37,2.61 14.17,2.45 13.94,2.45 H10.06 C9.83,2.45 9.63,2.61 9.59,2.84 L9.23,5.37 C8.64,5.61 8.11,5.93 7.61,6.31 L5.23,5.35 C5.01,5.27 4.76,5.35 4.64,5.55 L2.72,8.87 C2.61,9.07 2.66,9.34 2.84,9.48 L4.86,11.06 C4.82,11.36 4.8,11.67 4.8,12 C4.8,12.33 4.82,12.64 4.86,12.94 L2.84,14.52 C2.66,14.66 2.61,14.93 2.72,15.13 L4.64,18.45 C4.76,18.65 5.01,18.73 5.23,18.65 L7.61,17.69 C8.11,18.07 8.64,18.39 9.23,18.63 L9.59,21.16 C9.63,21.39 9.83,21.55 10.06,21.55 H13.94 C14.17,21.55 14.37,21.39 14.41,21.16 L14.77,18.63 C15.36,18.39 15.89,18.07 16.39,17.69 L18.77,18.65 C18.99,18.73 19.24,18.65 19.36,18.45 L21.28,15.13 C21.39,14.93 21.34,14.66 21.16,14.52 L19.14,12.94 Z M12,15.6 A3.6,3.6 0 1,1 12,8.4 A3.6,3.6 0 1,1 12,15.6 Z" }
+                new { Tab = PanelTab.AI, Name = "Local AI", Icon = "M2,5 Q2,2 5,2 H19 Q22,2 22,5 V15 Q22,18 19,18 H10 L4,22 V18 Q2,18 2,15 Z M7,8 H17 M7,12 H13" },
+                new { Tab = PanelTab.Settings, Name = "Settings", Icon = "M19.14,12.94 C19.18,12.64 19.2,12.33 19.2,12 C19.2,11.67 19.18,11.36 19.14,11.06 L21.16,9.48 C21.34,9.34 21.39,9.07 21.28,8.87 L19.36,5.55 C19.24,5.35 18.99,5.27 18.77,5.35 L16.39,6.31 C15.89,5.93 15.36,5.61 14.77,5.37 L14.41,2.84 C14.37,2.61 14.17,2.45 13.94,2.45 H10.06 C9.83,2.45 9.63,2.61 9.59,2.84 L9.23,5.37 C8.64,5.61 8.11,5.93 7.61,6.31 L5.23,5.35 C5.01,5.27 4.76,5.35 4.64,5.55 L2.72,8.87 C2.61,9.07 2.66,9.34 2.84,9.48 L4.86,11.06 C4.82,11.36 4.8,11.67 4.8,12 C4.8,12.33 4.82,12.64 4.86,12.94 L2.84,14.52 C2.66,14.66 2.61,14.93 2.72,15.13 L4.64,18.45 C4.76,18.65 5.01,18.73 5.23,18.65 L7.61,17.69 C8.11,18.07 8.64,18.39 9.23,18.63 L9.59,21.16 C9.63,21.39 9.83,21.55 10.06,21.55 H13.94 C14.17,21.55 14.37,21.39 14.41,21.16 L14.77,18.63 C15.36,18.39 15.89,18.07 16.39,17.69 L18.77,18.65 C18.99,18.73 19.24,18.65 19.36,18.45 L21.28,15.13 C21.39,14.93 21.34,14.66 21.16,14.52 L19.14,12.94 Z M12,15.6 A3.6,3.6 0 1,1 12,8.4 A3.6,3.6 0 1,1 12,15.6 Z" }
             };
 
             foreach (var d in defs)
@@ -857,36 +881,26 @@ namespace NotchX
                 var tab = d.Tab;
                 var iconPath = new Path
                 {
-                    Width = 12,
-                    Height = 12,
+                    Width = 15,
+                    Height = 15,
                     Stretch = Stretch.Uniform,
+                    StrokeLineJoin = PenLineJoin.Round,
+                    StrokeStartLineCap = PenLineCap.Round,
+                    StrokeEndLineCap = PenLineCap.Round,
+                    StrokeThickness = 1.45,
                     Data = Geometry.Parse(d.Icon)
                 };
-                iconPath.SetResourceReference(Shape.FillProperty, "ThemeMuted");
 
-                var label = new TextBlock
-                {
-                    Text = d.Name,
-                    FontSize = 11,
-                    FontWeight = FontWeights.SemiBold,
-                    Margin = new Thickness(5, 0, 0, 0),
-                    Visibility = Visibility.Collapsed
-                };
-                label.SetResourceReference(TextBlock.ForegroundProperty, "ThemeText");
-
-                var sp = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-                sp.Children.Add(iconPath);
-                sp.Children.Add(label);
 
                 var btn = new Button
                 {
-                    Style = (Style)window.FindResource("GhostBtn"),
-                    Padding = new Thickness(7, 4, 7, 4),
-                    Margin = new Thickness(0, 0, 2, 0),
-                    Content = sp,
-                    ToolTip = d.Name,
-                    Tag = new object[] { iconPath, label }
+                    Style = (Style)window.FindResource("NavBtn"),
+                    Margin = new Thickness(0, 0, 4, 0),
+                    Content = iconPath,
+                    ToolTip = d.Name
                 };
+                ButtonMotion.Attach(btn, GetMotionScale);
+                ToolTipService.SetInitialShowDelay(btn, 250);
                 AutomationProperties.SetName(btn, d.Name);
                 btn.Click += delegate { SelectTab(tab, true); };
                 tabButtons[tab] = btn;
@@ -918,6 +932,7 @@ namespace NotchX
                     Margin = new Thickness(0, 0, 3, 0),
                     Tag = cat
                 };
+                ButtonMotion.Attach(btn, GetMotionScale);
                 btn.Click += delegate
                 {
                     activeClipCategory = cat;
@@ -926,141 +941,6 @@ namespace NotchX
                 };
                 clipFilterBar.Children.Add(btn);
             }
-        }
-
-        private void BuildSettingsControls()
-        {
-            themeSwatchesPanel.Children.Clear();
-            foreach (var t in ThemeSpec.All())
-            {
-                var spec = t;
-                var dot = new Border
-                {
-                    Width = 10,
-                    Height = 10,
-                    CornerRadius = new CornerRadius(5),
-                    Background = new SolidColorBrush(spec.SwatchColor),
-                    BorderBrush = new SolidColorBrush(Color.FromArgb(110, 0, 0, 0)),
-                    BorderThickness = new Thickness(1),
-                    Margin = new Thickness(0, 0, 6, 0)
-                };
-                var lbl = new TextBlock { Text = spec.Name, FontSize = 11 };
-                var sp = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-                sp.Children.Add(dot);
-                sp.Children.Add(lbl);
-                bool active = settings.Theme == (int)spec.Id;
-                var btn = new Button
-                {
-                    Style = (Style)window.FindResource(active ? "AccentBtn" : "PillBtn"),
-                    Content = sp,
-                    Padding = new Thickness(9, 5, 9, 5),
-                    Margin = new Thickness(0, 0, 6, 6)
-                };
-                AutomationProperties.SetName(btn, spec.Name);
-                btn.Click += delegate
-                {
-                    settings.Theme = (int)spec.Id;
-                    StorageManager.SaveSettings(settings);
-                    ApplyTheme(true);
-                    BuildSettingsControls();
-                };
-                themeSwatchesPanel.Children.Add(btn);
-            }
-
-            restingModePanel.Children.Clear();
-            var rModes = new[] { RestingMode.Auto, RestingMode.Lyrics, RestingMode.Clock, RestingMode.Telemetry };
-            foreach (var rm in rModes)
-            {
-                var mode = rm;
-                bool active = settings.RestingMode == (int)mode;
-                var btn = new Button
-                {
-                    Style = (Style)window.FindResource(active ? "AccentBtn" : "PillBtn"),
-                    Content = mode.ToString(),
-                    Padding = new Thickness(8, 4, 8, 4),
-                    FontSize = 11,
-                    Margin = new Thickness(0, 0, 5, 5)
-                };
-                btn.Click += delegate
-                {
-                    settings.RestingMode = (int)mode;
-                    StorageManager.SaveSettings(settings);
-                    BuildSettingsControls();
-                    UpdateCompactTicker();
-                };
-                restingModePanel.Children.Add(btn);
-            }
-
-            toggleVizStyleBtn.Content = "Visualizer: " + ((VisualizerStyle)settings.VisualizerStyle).ToString();
-            cycleFocusDurBtn.Content = "Focus: " + settings.FocusMinutes + "m";
-            cycleMotionBtn.Content = "Motion: " + MotionPresetLabel();
-            setWeatherCityInput.Text = settings.WeatherCity ?? "";
-
-            behaviorTogglesPanel.Children.Clear();
-            AddBehaviorToggle("Hide when maximized", settings.HideFullscreen, delegate
-            {
-                settings.HideFullscreen = !settings.HideFullscreen;
-                StorageManager.SaveSettings(settings);
-                BuildSettingsControls();
-            });
-            AddBehaviorToggle("Slim Idle", settings.SlimIdle, delegate
-            {
-                settings.SlimIdle = !settings.SlimIdle;
-                StorageManager.SaveSettings(settings);
-                BuildSettingsControls();
-                UpdateTargetGeometry();
-            });
-            AddBehaviorToggle("Hover to Open", settings.HoverToOpen, delegate
-            {
-                settings.HoverToOpen = !settings.HoverToOpen;
-                StorageManager.SaveSettings(settings);
-                BuildSettingsControls();
-            });
-            AddBehaviorToggle("Album Wash", settings.AlbumBackdrop, delegate
-            {
-                settings.AlbumBackdrop = !settings.AlbumBackdrop;
-                StorageManager.SaveSettings(settings);
-                BuildSettingsControls();
-                UpdateAlbumWashOpacity();
-            });
-            AddBehaviorToggle("Compact Lyrics", settings.CompactLyrics, delegate
-            {
-                settings.CompactLyrics = !settings.CompactLyrics;
-                StorageManager.SaveSettings(settings);
-                BuildSettingsControls();
-                UpdateCompactTicker();
-            });
-            AddBehaviorToggle("Alt+N Hotkey", settings.GlobalHotkeyEnabled, delegate
-            {
-                settings.GlobalHotkeyEnabled = !settings.GlobalHotkeyEnabled;
-                StorageManager.SaveSettings(settings);
-                RegisterGlobalHotkeys();
-                BuildSettingsControls();
-            });
-            AddBehaviorToggle("Allow Screenshots", settings.AllowScreenCapture, delegate
-            {
-                settings.AllowScreenCapture = !settings.AllowScreenCapture;
-                StorageManager.SaveSettings(settings);
-                if (handle != IntPtr.Zero)
-                    Native.SetWindowDisplayAffinity(handle, settings.AllowScreenCapture ? Native.WDA_NONE : Native.WDA_EXCLUDEFROMCAPTURE);
-                if (settings.AllowScreenCapture) backdropImage.Source = null;
-                BuildSettingsControls();
-            });
-        }
-
-        private void AddBehaviorToggle(string label, bool isOn, Action onClick)
-        {
-            var btn = new Button
-            {
-                Style = (Style)window.FindResource(isOn ? "AccentBtn" : "PillBtn"),
-                Content = (isOn ? "ON · " : "OFF · ") + label,
-                Padding = new Thickness(9, 5, 9, 5),
-                FontSize = 11,
-                Margin = new Thickness(0, 0, 6, 6)
-            };
-            btn.Click += delegate { onClick(); };
-            AutomationProperties.SetName(btn, label);
-            behaviorTogglesPanel.Children.Add(btn);
         }
 
         private void ApplyTheme(bool refreshRender)
@@ -1124,37 +1004,50 @@ namespace NotchX
         private void ApplyShapeModeVisuals()
         {
             bool isIsland = settings.Shape == (int)NotchShape.Island;
+            if (settingsWindow != null) settingsWindow.SyncShape();
             modeToggleLabel.Text = isIsland ? "Island" : "Notch";
             modeToggleIcon.Data = Geometry.Parse(isIsland
                 ? "M4,4 H16 A4,4 0 0,1 16,12 H4 A4,4 0 0,1 4,4 Z"
                 : "M0,0 L18,0 L15,9 L3,9 Z");
-            setModeNotchBtn.Style = (Style)window.FindResource(isIsland ? "PillBtn" : "AccentBtn");
-            setModeIslandBtn.Style = (Style)window.FindResource(isIsland ? "AccentBtn" : "PillBtn");
-            AutomationProperties.SetName(setModeNotchBtn, "Notch Mode");
-            AutomationProperties.SetName(setModeIslandBtn, "Island Mode");
         }
 
         private void SelectTab(PanelTab tab, bool animateResize)
         {
-            activeTab = tab;
-            foreach (var kv in tabControls)
+            if (tab == PanelTab.Settings) { ShowSettingsWindow(); return; }
+            if (animateResize && expanded && activeTab == tab) return;
+            if (activeTab != tab && tabControls[activeTab].IsKeyboardFocusWithin) window.Focus();
+            if (tab != PanelTab.Media) CancelSeek();
+            var previous = tabControls[activeTab];
+            bool transition = animateResize && expanded && activeTab != tab && SystemParameters.ClientAreaAnimation;
+            var oldSize = new Size(expandedLayer.Width, expandedLayer.Height);
+            double previousOffset = tabsOffset.X;
+            double previousSlide = incomingSlide.X;
+            slideDirection = (int)tab > (int)activeTab ? 1 : -1;
+            FinishTabTransition();
+            if (transition)
             {
-                kv.Value.Visibility = kv.Key == tab ? Visibility.Visible : Visibility.Collapsed;
+                outgoingPanel = previous;
+                outgoingOpacity = previous.Opacity;
+                outgoingStart = previousSlide;
+                previous.RenderTransform = outgoingSlide;
+                previous.IsHitTestVisible = false;
             }
+            activeTab = tab;
+            var current = tabControls[tab];
+            foreach (var panel in tabControls.Values)
+                panel.Visibility = panel == current || panel == outgoingPanel ? Visibility.Visible : Visibility.Collapsed;
+            current.IsHitTestVisible = true;
+            current.RenderTransform = incomingSlide;
+            current.Opacity = 1;
             foreach (var kv in tabButtons)
             {
                 bool active = kv.Key == tab;
-                var pair = kv.Value.Tag as object[];
-                if (pair != null && pair.Length == 2)
-                {
-                    var icon = (Path)pair[0];
-                    var lbl = (TextBlock)pair[1];
-                    icon.SetResourceReference(Shape.FillProperty, active ? "ThemeAccentText" : "ThemeMuted");
-                    lbl.SetResourceReference(TextBlock.ForegroundProperty, active ? "ThemeAccentText" : "ThemeText");
-                    lbl.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
-                }
-                kv.Value.Style = (Style)window.FindResource(active ? "AccentBtn" : "GhostBtn");
-                kv.Value.Padding = active ? new Thickness(9, 4, 10, 4) : new Thickness(7, 4, 7, 4);
+                var icon = (Path)kv.Value.Content;
+                bool filled = kv.Key == PanelTab.GitHub || kv.Key == PanelTab.Settings;
+                icon.SetResourceReference(filled ? Shape.FillProperty : Shape.StrokeProperty, active ? "ThemeText" : "ThemeMuted");
+                icon.Opacity = active ? 1 : 0.86;
+                if (active) kv.Value.SetResourceReference(Control.BackgroundProperty, "ThemeControl");
+                else kv.Value.ClearValue(Control.BackgroundProperty);
             }
 
             if (tab == PanelTab.Media) { UpdateMediaUI(); RenderMediaProgress(); }
@@ -1165,29 +1058,116 @@ namespace NotchX
             else if (tab == PanelTab.GitHub) { OnGitHubUpdated(); }
             else if (tab == PanelTab.AI) { RefreshAiTools(); }
 
-            Size targetExp = GetExpandedSize(tab);
+            UpdateExpandedLayout();
+
+            if (transition)
+            {
+                // Preserve the outgoing layout while the shell resizes around the new tab.
+                double inset = (expandedLayer.Width - oldSize.Width) / 2;
+                headerOffset = previousOffset - inset;
+                previous.Margin = new Thickness(inset, 0, inset, expandedLayer.Height - oldSize.Height);
+                animator.TabFade.Snap(0);
+                animator.TabFade.SetTarget(1, 0.32 * GetMotionScale(), 0.96);
+                RenderTabTransition();
+            }
+            if (animateResize && expanded) UpdateTargetGeometry();
+        }
+
+        private void FinishTabTransition()
+        {
+            if (outgoingPanel != null)
+            {
+                outgoingPanel.Visibility = Visibility.Collapsed;
+                outgoingPanel.Margin = new Thickness();
+                outgoingPanel.RenderTransform = Transform.Identity;
+                outgoingPanel.IsHitTestVisible = true;
+                outgoingPanel.Opacity = 1;
+                outgoingPanel = null;
+            }
+            tabsOffset.X = actionsOffset.X = incomingSlide.X = outgoingSlide.X = 0;
+            animator.TabFade.Snap(1);
+        }
+
+        private void RenderTabTransition()
+        {
+            if (outgoingPanel == null) return;
+            double t = Math.Max(0, Math.Min(1, animator.TabFade.Value));
+            var current = tabControls[activeTab];
+            if (t >= 0.998 || !SystemParameters.ClientAreaAnimation)
+            {
+                current.Opacity = 1;
+                FinishTabTransition();
+                return;
+            }
+            // Keep the toolbar anchored to the animated edges, including interrupted resizes.
+            tabsOffset.X = headerOffset * (1 - t);
+            actionsOffset.X = -tabsOffset.X;
+            current.Opacity = t;
+            incomingSlide.X = slideDirection * 14 * (1 - t);
+            outgoingSlide.X = outgoingStart * (1 - t) - slideDirection * 9 * t;
+            outgoingPanel.Opacity = outgoingOpacity * (1 - t) * (1 - t);
+        }
+
+        private void UpdateExpandedLayout()
+        {
+            Size targetExp = GetBaseExpandedSize(activeTab);
             expandedLayer.Width = Math.Max(120.0, targetExp.Width - 40.0);
             expandedLayer.Height = Math.Max(80.0, targetExp.Height - 24.0);
             expandedTranslate.X = (HostWidth - expandedLayer.Width) * 0.5;
+        }
 
-            if (animateResize && expanded)
+        private void ApplyPreference(string key)
+        {
+            switch (key)
             {
-                animator.TabFade.Snap(0.0);
-                animator.TabFade.SetTarget(1.0, 0.27 * GetMotionScale(), 1.0);
-                UpdateTargetGeometry();
-            }
-            else
-            {
-                animator.TabFade.Snap(1.0);
-                moduleHost.Opacity = 1.0;
+                case "Shape": ApplyShapeModeVisuals(); UpdateTargetGeometry(); break;
+                case "Size": UpdateExpandedLayout(); UpdateTargetGeometry(); UpdateCompactTicker(); break;
+                case "Theme": ApplyTheme(true); UpdateCompactTicker(); break;
+                case "SlimIdle": UpdateTargetGeometry(); UpdateCompactTicker(); break;
+                case "RestingMode":
+                case "CompactLyrics": UpdateCompactTicker(); break;
+                case "AlbumBackdrop": UpdateAlbumWashOpacity(); break;
+                case "FocusMinutes": if (!focusWatch.IsRunning) UpdateFocusUI(); break;
+                case "Tabs":
+                    BuildTabStrip();
+                    SelectTab(tabButtons.ContainsKey(activeTab) ? activeTab : PanelTab.Media, false);
+                    UpdateTargetGeometry();
+                    break;
+                case "ShowSyncedLyrics": UpdateLyricsDisplay(); break;
+                case "ConverterHotkeyEnabled":
+                case "GlobalHotkeyEnabled": RegisterGlobalHotkeys(); break;
+                case "AllowScreenCapture":
+                    if (handle != IntPtr.Zero)
+                        Native.SetWindowDisplayAffinity(handle, settings.AllowScreenCapture ? Native.WDA_NONE : Native.WDA_EXCLUDEFROMCAPTURE);
+                    if (settings.AllowScreenCapture) backdropImage.Source = null;
+                    break;
+                case "WeatherCity": weather.Refresh(settings.WeatherCity, true, OnWeatherUpdated); break;
             }
         }
 
-        private string MotionPresetLabel()
+        private void ShowSettingsWindow()
         {
-            if (settings.MotionPreset == 0) return "Crisp";
-            if (settings.MotionPreset == 2) return "Silky";
-            return "Fluid";
+            if (settingsWindow != null)
+            {
+                settingsWindow.Activate();
+                return;
+            }
+            // Capture the gear before the notch starts folding away. Tray launches use the resting notch.
+            var gear = tabButtons[PanelTab.Settings];
+            var screen = Native.GetTargetScreen(settings.MonitorIndex);
+            var source = PresentationSource.FromVisual(window) ?? HwndSource.FromHwnd(handle);
+            var fromPixels = source != null && source.CompositionTarget != null
+                ? source.CompositionTarget.TransformFromDevice : Matrix.Identity;
+            Point anchor = expanded && gear.IsVisible && window.IsVisible
+                ? fromPixels.Transform(gear.PointToScreen(new Point(gear.ActualWidth / 2, gear.ActualHeight / 2)))
+                : new Point(window.Left + HostWidth / 2, window.Top + 24);
+            var area = screen.WorkingArea;
+            var bounds = new Rect(fromPixels.Transform(new Point(area.Left, area.Top)),
+                                  fromPixels.Transform(new Point(area.Right, area.Bottom)));
+            settingsWindow = new SettingsWindow(settings, window.Resources, ApplyPreference);
+            settingsWindow.View.Closed += delegate { settingsWindow = null; };
+            Collapse();
+            settingsWindow.ShowFrom(anchor, bounds);
         }
 
         private double GetMotionScale()
@@ -1204,8 +1184,10 @@ namespace NotchX
 
         public void Open(PanelTab? tab, bool fromHover)
         {
+            if (tab == PanelTab.Settings) { ShowSettingsWindow(); return; }
             if (settings.HideFullscreen && Native.IsMaximizedOrFullscreenForeground(handle, Native.GetTargetScreen(settings.MonitorIndex))) return;
             if (tab.HasValue) SelectTab(tab.Value, false);
+            else if (activeTab == PanelTab.Media) UpdateMediaUI();
             if (!window.IsVisible) window.Show();
             pillHost.Visibility = Visibility.Visible;
             fullscreenHidden = false;
@@ -1225,6 +1207,7 @@ namespace NotchX
         public void Collapse()
         {
             if (!expanded) return;
+            CancelSeek();
             expanded = false;
             openedByHover = false;
             hoverLeaveSince = DateTime.MaxValue;
@@ -1242,16 +1225,31 @@ namespace NotchX
             double targetFlare = isIsland ? 0.0 : 1.0;
 
             double scale = GetMotionScale();
-            double sizeResp = (expanded ? 0.38 : (hovered ? 0.28 : 0.32)) * scale;
-            double sizeDamp = expanded ? 0.92 : 1.0;
-
-            animator.Width.SetTarget(targetW, sizeResp, sizeDamp);
-            animator.Height.SetTarget(targetH, sizeResp, sizeDamp);
-            animator.TopY.SetTarget(targetTopY, 0.46 * scale, 0.85);
-            animator.CornerRadius.SetTarget(targetRadius, 0.44 * scale, 0.86);
+            // Retarget the running springs without resetting their velocity. Let the width
+            // lead on opening and the height lead on closing, even on a mid-flight reversal.
+            var progress = animator.ExpandProgress;
+            double goal = expanded ? 1 : 0;
+            bool morphing = progress.Target != goal || !progress.IsSettled;
+            double response = expanded ? 0.34 : (hovered ? 0.26 : 0.28);
+            double widthResponse = morphing ? (expanded ? 0.365 : 0.35) : response;
+            double heightResponse = morphing ? (expanded ? 0.405 : 0.315) : response;
+            double damping = expanded ? 0.90 : 0.98;
+            animator.Width.SetTarget(targetW, widthResponse * scale, damping);
+            animator.Height.SetTarget(targetH, heightResponse * scale, damping);
+            animator.TopY.SetTarget(targetTopY, (morphing ? heightResponse : 0.46) * scale, 0.92);
+            animator.CornerRadius.SetTarget(targetRadius, (morphing ? widthResponse : 0.44) * scale, 0.93);
             animator.EarFlare.SetTarget(targetFlare, 0.48 * scale, 0.85);
-            animator.ExpandProgress.SetTarget(expanded ? 1.0 : 0.0, (expanded ? 0.42 : 0.34) * scale, 0.91);
+            progress.SetTarget(goal, (expanded ? 0.395 : 0.335) * scale, 0.94);
+            // With animation disabled SetTarget snaps immediately, so Step sees no delta.
+            if (!SystemParameters.ClientAreaAnimation) hasRenderedShell = false;
+            animator.ContentScale.SetTarget(ExpandedContentScale(activeTab), 0.30 * scale, 0.94);
             animator.Wake();
+        }
+
+        private static double SmoothStep(double start, double end, double value)
+        {
+            double t = Math.Max(0, Math.Min(1, (value - start) / (end - start)));
+            return t * t * (3 - 2 * t);
         }
 
         private void OnAnimationFrame(double nowSec, double dt, bool shapeChanged)
@@ -1282,9 +1280,9 @@ namespace NotchX
                 shadowTranslate.Y = topY + 4.0 + ep * 4.0;
 
                 // Keep compact pill & glass backdrop aligned to animated pill bounds without layout reflow
-                double baseCompactW = settings.SlimIdle ? 174.0 : 228.0;
-                if (DateTime.UtcNow < toastUntil && !expanded) baseCompactW = 264.0;
-                double baseCompactH = settings.SlimIdle ? 25.0 : 34.0;
+                double baseCompactW = settings.SlimIdle ? settings.CompactWidth * 174.0 / 228.0 : settings.CompactWidth;
+                if (DateTime.UtcNow < toastUntil && !expanded) baseCompactW = Math.Max(baseCompactW, 264.0);
+                double baseCompactH = settings.SlimIdle ? 25.0 : settings.CompactHeight;
                 if (!expanded && Math.Abs(compactBtn.Width - baseCompactW) > 0.5) compactBtn.Width = baseCompactW;
                 if (!expanded && Math.Abs(compactBtn.Height - baseCompactH) > 0.5) compactBtn.Height = baseCompactH;
                 compactTranslate.X = (HostWidth - compactBtn.Width) * 0.5;
@@ -1301,54 +1299,35 @@ namespace NotchX
                 window.Hide();
             }
 
-            if (ep < 0.42)
-            {
-                double t = Math.Max(0.0, Math.Min(1.0, 1.0 - ep / 0.36));
-                double smooth = t * t * (3.0 - 2.0 * t);
-                compactBtn.Visibility = Visibility.Visible;
-                compactBtn.IsHitTestVisible = ep < 0.25;
-                compactBtn.Opacity = smooth;
-                double cs = 0.96 + 0.04 * smooth;
-                compactScale.ScaleX = cs;
-                compactScale.ScaleY = cs;
-            }
-            else
-            {
-                compactBtn.Visibility = Visibility.Hidden;
-                compactBtn.IsHitTestVisible = false;
-                compactBtn.Opacity = 0.0;
-            }
+            // Both directions follow the same curve, including interruptions and hover exits.
+            double compactAlpha = 1 - SmoothStep(0.02, 0.56, ep);
+            double expandedAlpha = SmoothStep(0.16, 0.96, ep);
+            compactBtn.Visibility = compactAlpha > 0 ? Visibility.Visible : Visibility.Hidden;
+            compactBtn.IsHitTestVisible = !expanded && ep < 0.25;
+            compactBtn.Opacity = compactAlpha;
+            compactScale.ScaleX = compactScale.ScaleY = 0.955 + 0.045 * compactAlpha;
 
-            if (ep > 0.04)
+            expandedLayer.Visibility = expandedAlpha > 0 ? Visibility.Visible : Visibility.Hidden;
+            expandedLayer.IsHitTestVisible = expanded && ep > 0.55;
+            expandedLayer.Opacity = expandedAlpha;
+            if (expandedAlpha > 0)
             {
-                double t = Math.Max(0.0, Math.Min(1.0, (ep - 0.04) / 0.88));
-                double smooth = t * t * (3.0 - 2.0 * t);
-                expandedLayer.Visibility = Visibility.Visible;
-                expandedLayer.IsHitTestVisible = ep > 0.55;
-                expandedLayer.Opacity = smooth;
-                double scX = 0.97 + 0.03 * smooth;
-                double scY = 0.94 + 0.06 * smooth;
-                expandedScale.ScaleX = scX;
-                expandedScale.ScaleY = scY;
+                // Uniform scale keeps text and artwork in proportion as the shell reveals them.
+                double contentScale = animator.ContentScale.Value;
+                double reveal = SmoothStep(0.12, 1, ep);
+                expandedScale.ScaleX = expandedScale.ScaleY = contentScale * (0.89 + 0.11 * reveal);
                 expandedTranslate.X = (HostWidth - expandedLayer.Width) * 0.5;
-                expandedTranslate.Y = topY + 10.0 - 4.0 * (1.0 - smooth);
-            }
-            else
-            {
-                expandedLayer.Visibility = Visibility.Hidden;
-                expandedLayer.IsHitTestVisible = false;
-                expandedLayer.Opacity = 0.0;
+                expandedTranslate.Y = topY + (10 - 12 * (1 - reveal)) * contentScale;
             }
 
-            moduleHost.Opacity = Math.Max(0.0, Math.Min(1.0, animator.TabFade.Value));
-            tabTransition.Y = 5.0 * (1.0 - moduleHost.Opacity);
+            RenderTabTransition();
             smoothedAudioPeak += (audioPeak - smoothedAudioPeak) * Math.Min(1.0, dt * 11.0);
 
-            if (!expanded && !fullscreenHidden)
+            if (!expanded && !fullscreenHidden && visualizerCanvas.IsVisible)
             {
                 RenderVisualizer(nowSec);
             }
-            else if (expanded && activeTab == PanelTab.Media && media.Current.IsPlaying)
+            else if (expanded && activeTab == PanelTab.Media && timeline.IsVisible && media.Current.IsPlaying)
             {
                 RenderMediaProgress();
             }
@@ -1377,9 +1356,10 @@ namespace NotchX
             {
                 for (int i = 0; i < 4; i++)
                 {
-                    var bar = new Rectangle { Width = 2.6, Height = 4, RadiusX = 1.3, RadiusY = 1.3 };
+                    var bar = new Rectangle { Width = 2.6, Height = 14, RadiusX = 1.3, RadiusY = 1.3,
+                        RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = new ScaleTransform() };
                     Canvas.SetLeft(bar, i * 4.5 + 1);
-                    Canvas.SetTop(bar, 5);
+                    Canvas.SetTop(bar, 0);
                     vizBars[i] = bar;
                     visualizerCanvas.Children.Add(bar);
                 }
@@ -1397,7 +1377,7 @@ namespace NotchX
                 visualizerBrush = FreezeBrush(barColor);
             var brush = visualizerBrush;
 
-            double energy = playing ? Math.Max(0.20, Math.Min(1.0, smoothedAudioPeak * 1.85)) : 0.15;
+            double energy = playing ? Math.Min(1.0, Math.Sqrt(Math.Max(0, smoothedAudioPeak)) * 1.65) : 0.15;
             if (settings.VisualizerStyle == (int)VisualizerStyle.Pixels)
             {
                 int cols = 4, rows = 3;
@@ -1412,7 +1392,9 @@ namespace NotchX
                         bool on = (rows - 1 - r) < lit;
                         var px = vizPixels[c * 3 + r];
                         px.Fill = brush;
-                        px.Opacity = on ? 1.0 : 0.22;
+                        double amount = level * rows - (rows - 1 - r);
+                        px.Opacity = playing ? 0.17 + 0.83 * Math.Max(r == rows - 1 ? 0.38 : 0, Math.Min(1, amount))
+                            : (on ? 1.0 : 0.22);
                     }
                 }
             }
@@ -1425,8 +1407,7 @@ namespace NotchX
                         : 3.0 + (i == 1 ? 5.0 : i == 2 ? 8.0 : i * 1.5);
                     var bar = vizBars[i];
                     bar.Fill = brush;
-                    bar.Height = bh;
-                    Canvas.SetTop(bar, (14.0 - bh) * 0.5);
+                    ((ScaleTransform)bar.RenderTransform).ScaleY = bh / 14.0;
                 }
             }
         }
@@ -1519,11 +1500,19 @@ namespace NotchX
 
             if (tickCount % 6 == 0) media.Refresh();
             var m = media.Current;
-            if (m.IsPlaying) RefreshAudioPeak();
+            // Avoid audio polling and continuous WPF frames for hidden playback controls.
+            bool animateMedia = m.IsPlaying && !fullscreenHidden && SystemParameters.ClientAreaAnimation;
+            bool barsVisible = !expanded && visualizerCanvas.IsVisible;
+            bool timelineVisible = expanded && activeTab == PanelTab.Media && timeline.IsVisible;
+            if (animateMedia && barsVisible) RefreshAudioPeak();
             else audioPeak = 0;
-            animator.SetContinuous(m.IsPlaying && !fullscreenHidden && SystemParameters.ClientAreaAnimation);
+            bool movingTrack = settings.ProgressStyle == (int)ProgressBarStyle.Wave ||
+                settings.ProgressStyle == (int)ProgressBarStyle.Comet;
+            animator.SetContinuous(animateMedia && (barsVisible || (timelineVisible && movingTrack)));
 
-            if (tickCount % 4 == 0 && m.HasSession && !string.IsNullOrWhiteSpace(m.Title))
+            bool wantsLyrics = settings.ShowSyncedLyrics || settings.RestingMode == (int)RestingMode.Lyrics ||
+                (settings.RestingMode == (int)RestingMode.Auto && settings.CompactLyrics);
+            if (tickCount % 4 == 0 && wantsLyrics && m.HasSession && !string.IsNullOrWhiteSpace(m.Title))
             {
                 lyrics.EnsureLoaded(m.Title, m.Artist, m.Duration.TotalSeconds, delegate
                 {
@@ -1549,17 +1538,23 @@ namespace NotchX
             if (toastStrip.Visibility == Visibility.Visible && DateTime.UtcNow >= toastUntil)
             {
                 toastStrip.Visibility = Visibility.Collapsed;
-                compactStatusText.Visibility = Visibility.Visible;
+                UpdateCompactTicker();
                 if (!expanded) UpdateTargetGeometry();
             }
 
+            // Keep lyric changes responsive independently of slower metadata polling.
+            if (tickCount % 3 != 0 && m.IsPlaying && m.HasTimeline && lyrics.Current.HasSynced)
+            {
+                if (expanded && activeTab == PanelTab.Media && settings.ShowSyncedLyrics) UpdateLyricsDisplay();
+                else if (!expanded && compactStatusText.IsVisible && wantsLyrics) UpdateCompactTicker();
+            }
             if (tickCount % 3 == 0)
             {
                 UpdateFocusUI();
                 UpdateCompactTicker();
                 if (expanded)
                 {
-                    if (activeTab == PanelTab.Media) { UpdateMediaUI(); UpdateLyricsDisplay(); RenderMediaProgress(); }
+                    if (activeTab == PanelTab.Media) { UpdateMediaUI(); RenderMediaProgress(); }
                     else if (activeTab == PanelTab.Controls && tickCount % 12 == 0) UpdateControlsUI();
                 }
             }
@@ -1660,7 +1655,7 @@ namespace NotchX
                 toastBarBg.Visibility = Visibility.Collapsed;
             }
             toastStrip.Visibility = Visibility.Visible;
-            compactStatusText.Visibility = Visibility.Collapsed;
+            compactStatusText.Visibility = restRow.Visibility = compactArtWrap.Visibility = visualizerCanvas.Visibility = Visibility.Collapsed;
             toastUntil = DateTime.UtcNow.AddSeconds(2.1);
             if (!expanded) UpdateTargetGeometry();
         }
@@ -1676,62 +1671,99 @@ namespace NotchX
                 UpdateAlbumWashOpacity();
             }
 
-            if (m.HasSession && m.Artwork != null)
+            if (toastStrip.Visibility == Visibility.Visible) return;
+            var mode = (RestingMode)settings.RestingMode;
+            bool focus = sessionSeconds > 0 && !focusFinished && (mode == RestingMode.Auto || mode == RestingMode.Clock);
+            bool track = !focus && m.HasSession && (mode == RestingMode.Lyrics || (mode == RestingMode.Auto && m.IsPlaying));
+            compactArtWrap.Visibility = compactStatusText.Visibility = visualizerCanvas.Visibility =
+                track ? Visibility.Visible : Visibility.Collapsed;
+            restRow.Visibility = track ? Visibility.Collapsed : Visibility.Visible;
+            if (track)
             {
-                compactArtWrap.Visibility = Visibility.Visible;
-                compactMark.Visibility = Visibility.Collapsed;
+                noteSymbol.Visibility = m.Artwork == null ? Visibility.Visible : Visibility.Collapsed;
+                bool showLine = m.HasTimeline && (mode == RestingMode.Lyrics || settings.CompactLyrics);
+                string line = showLine && lyrics.Current.TrackKey == TrackKey(m)
+                    ? lyrics.GetActiveLine(m.Position.TotalSeconds) : "";
+                if (!m.IsPlaying || !SystemParameters.ClientAreaAnimation) RenderVisualizer(0);
+                compactStatusText.Text = !string.IsNullOrWhiteSpace(line) ? line :
+                    (!string.IsNullOrWhiteSpace(m.Title) ? m.Title : (m.IsPlaying ? "Playing" : "Paused"));
+                return;
+            }
+
+            var now = DateTime.Now;
+            var t = telemetry.Current;
+            double width = settings.SlimIdle ? settings.CompactWidth * 174.0 / 228.0 : settings.CompactWidth;
+            bool stats = mode == RestingMode.Telemetry;
+            bool battery = !stats && !focus && t.HasBattery;
+            bool day = now.Hour >= 6 && now.Hour < 18;
+            bool weatherReady = mode == RestingMode.Auto && weather.Current.Loaded;
+            bool roomy = width >= 226;
+            daySymbol.Visibility = !stats && width >= 156 ? Visibility.Visible : Visibility.Collapsed;
+            sunSymbol.Visibility = day ? Visibility.Visible : Visibility.Collapsed;
+            moonSymbol.Visibility = day ? Visibility.Collapsed : Visibility.Visible;
+            restTime.FontSize = stats ? 11.5 : 13;
+            restTime.Text = now.ToString("HH:mm");
+            restDate.Text = "";
+            if (stats)
+            {
+                restTime.Text = string.Format(width < 165 ? "C {0:0}%" : "CPU {0:0}%", t.CpuPercent);
+                restDetail.Text = string.Format(width < 165 ? "R {0:0}%" : "RAM {0:0}%", t.RamPercent);
+                if (roomy) restDate.Text = now.ToString("HH:mm");
+            }
+            else if (focus)
+            {
+                if (width >= 200) restDate.Text = !focusWatch.IsRunning ? "Paused" : (onBreak ? "Break" : "Focus");
+                restDetail.Text = focusCountdownText.Text;
             }
             else
             {
-                compactArtWrap.Visibility = Visibility.Collapsed;
-                compactMark.Visibility = Visibility.Visible;
-            }
-
-            var mode = (RestingMode)settings.RestingMode;
-            string text = DateTime.Now.ToString("HH:mm");
-
-            if (mode == RestingMode.Telemetry)
-            {
-                var t = telemetry.Current;
-                text = string.Format("CPU {0:0}% · RAM {1:0}%", t.CpuPercent, t.RamPercent);
-            }
-            else if (mode == RestingMode.Clock)
-            {
-                text = focusWatch.IsRunning ? "Focus " + focusCountdownText.Text : DateTime.Now.ToString("ddd HH:mm");
-            }
-            else if (mode == RestingMode.Lyrics)
-            {
-                string line = m.HasTimeline ? lyrics.GetActiveLine(m.Position.TotalSeconds) : "";
-                text = !string.IsNullOrEmpty(line) ? line : (m.HasSession && !string.IsNullOrWhiteSpace(m.Title) ? m.Title : DateTime.Now.ToString("HH:mm"));
-            }
-            else // Auto
-            {
-                if (focusWatch.IsRunning)
-                    text = "Focus · " + focusCountdownText.Text;
-                else if (m.HasSession && m.IsPlaying)
+                string date = now.ToString(roomy ? "ddd, d MMM" : "d MMM", CultureInfo.InvariantCulture);
+                if (battery)
                 {
-                    string line = (settings.CompactLyrics && m.HasTimeline) ? lyrics.GetActiveLine(m.Position.TotalSeconds) : "";
-                    text = !string.IsNullOrEmpty(line) ? line : (string.IsNullOrWhiteSpace(m.Title) ? "Playing" : m.Title);
+                    restDetail.Text = width < 156 ? "" : t.BatteryPercent + "%";
+                    if (width >= 205) restDate.Text = weatherReady ? weather.Current.TempC + "°" : date;
                 }
-                else if (weather.Current.Loaded)
-                    text = string.Format("{0}° · {1}", weather.Current.TempC, DateTime.Now.ToString("HH:mm"));
+                else if (weatherReady)
+                {
+                    restDetail.Text = weather.Current.TempC + "°";
+                    if (width >= 205) restDate.Text = date;
+                }
+                else restDetail.Text = width < 180 ? now.ToString("ddd", CultureInfo.InvariantCulture) : date;
             }
-            compactStatusText.Text = text;
+            batteryGlyph.Visibility = battery ? Visibility.Visible : Visibility.Collapsed;
+            if (battery)
+            {
+                batteryLevel.Width = 16 * Math.Max(0, Math.Min(100, t.BatteryPercent)) / 100.0;
+                batteryLevel.Background = t.IsCharging ? Brushes.LightGreen : t.BatteryPercent <= 15 ? Brushes.Salmon : (Brush)window.Resources["ThemeText"];
+                chargeBolt.Visibility = t.IsCharging && t.BatteryPercent >= 75 ? Visibility.Visible : Visibility.Collapsed;
+            }
         }
 
         private void UpdateMediaUI()
         {
             var m = media.Current;
-            mediaSourceBadge.Text = m.HasSession ? m.SourceApp : "No Session";
-            progressStyleLabel.Text = ((ProgressBarStyle)settings.ProgressStyle).ToString();
+            transport.Visibility = mediaSourceBadge.Visibility = m.HasSession ? Visibility.Visible : Visibility.Collapsed;
+            if (scrubTrack != null && !CanFinishSeek(m)) CancelSeek();
+            progressCanvas.Cursor = m.CanSeek ? Cursors.Hand : Cursors.Arrow;
+            progressCanvas.ToolTip = m.CanSeek ? "Drag to seek" : "Seeking unavailable";
+            timeline.Visibility = m.HasTimeline ? Visibility.Visible : Visibility.Collapsed;
+            discFallback.Visibility = m.Artwork == null ? Visibility.Visible : Visibility.Collapsed;
+            mediaSourceBadge.Text = m.SourceApp;
+            UpdateLyricsDisplay();
+            progressStyleCycleBtn.ToolTip = "Change progress style · " + (ProgressBarStyle)settings.ProgressStyle;
             mediaTrack.Text = m.HasSession ? (string.IsNullOrWhiteSpace(m.Title) ? "Media session" : m.Title) : "Nothing playing";
             string sub = m.HasSession
                 ? (string.IsNullOrWhiteSpace(m.Artist) ? (m.IsPlaying ? "Playing" : "Paused") : m.Artist)
-                : "Start Spotify, Chrome, or any Windows media app";
+                : "Play music or video to see controls here.";
             if (!string.IsNullOrWhiteSpace(m.AlbumTitle)) sub += " · " + m.AlbumTitle;
             mediaArtist.Text = sub;
+            mediaTrack.ToolTip = mediaTrack.Text;
+            mediaArtist.ToolTip = sub;
 
-            mediaArt.Background = m.Artwork == null ? null : new ImageBrush(m.Artwork) { Stretch = Stretch.UniformToFill };
+            var artBrush = mediaArt.Background as ImageBrush;
+            if (m.Artwork == null) mediaArt.Background = null;
+            else if (artBrush == null || artBrush.ImageSource != m.Artwork)
+                mediaArt.Background = new ImageBrush(m.Artwork) { Stretch = Stretch.UniformToFill };
             prevBtn.IsEnabled = m.CanPrevious;
             nextBtn.IsEnabled = m.CanNext;
             playBtn.IsEnabled = m.CanTogglePlayPause;
@@ -1739,9 +1771,15 @@ namespace NotchX
             repeatBtn.IsEnabled = m.CanRepeat;
             shuffleIcon.SetResourceReference(Shape.FillProperty, m.IsShuffleActive ? "ThemeAccent" : "ThemeMuted");
             repeatIcon.SetResourceReference(Shape.FillProperty, m.RepeatMode != Windows.Media.MediaPlaybackAutoRepeatMode.None ? "ThemeAccent" : "ThemeMuted");
-            playIcon.Data = Geometry.Parse(m.IsPlaying ? "M6,5 H10 V19 H6 Z M14,5 H18 V19 H14 Z" : "M8,5 V19 L19,12 Z");
-
-            mediaElapsed.Text = m.HasTimeline ? FormatTime(m.Position) : "--:--";
+            bool repeatTrack = m.RepeatMode == Windows.Media.MediaPlaybackAutoRepeatMode.Track;
+            repeatOne.Visibility = repeatTrack ? Visibility.Visible : Visibility.Collapsed;
+            string repeatLabel = repeatTrack ? "Repeat one" : m.RepeatMode == Windows.Media.MediaPlaybackAutoRepeatMode.List ? "Repeat all" : "Repeat off";
+            repeatBtn.ToolTip = repeatLabel;
+            AutomationProperties.SetName(repeatBtn, repeatLabel);
+            shuffleBtn.ToolTip = m.IsShuffleActive ? "Shuffle on" : "Shuffle off";
+            playBtn.ToolTip = m.IsPlaying ? "Pause" : "Play";
+            playIcon.Data = m.IsPlaying ? pauseGlyph : playGlyph;
+            if (scrubTrack == null) mediaElapsed.Text = m.HasTimeline ? FormatTime(m.Position) : "--:--";
             mediaDuration.Text = m.HasTimeline ? FormatTime(m.Duration) : "--:--";
         }
 
@@ -1749,17 +1787,22 @@ namespace NotchX
         {
             var m = media.Current;
             var res = lyrics.Current;
-            if (!m.HasSession)
+            string key = TrackKey(m);
+            bool available = settings.ShowSyncedLyrics && m.HasSession && res != null && res.TrackKey == key &&
+                (res.HasSynced || !string.IsNullOrWhiteSpace(res.PlainText));
+            lyricsBar.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
+            if (!available) fullLyricsExpanded = false;
+            lyricsToggleLabel.Text = fullLyricsExpanded ? "Compact" : "Lyrics";
+            if (activeTab == PanelTab.Media && expandedLayer.Height != GetBaseExpandedSize(activeTab).Height - 24)
             {
-                lyricCurrentLine.Text = "Synced karaoke lyrics load automatically when music plays";
-                lyricNextLine.Visibility = Visibility.Collapsed;
-                return;
+                UpdateExpandedLayout();
+                if (expanded) UpdateTargetGeometry();
             }
+            if (!available) return;
             if (res != null && res.HasSynced)
             {
                 int idx = lyrics.GetActiveIndex(m.Position.TotalSeconds);
-                if (idx < 0) idx = 0;
-                lyricCurrentLine.Text = res.SyncedLines[idx].Text;
+                lyricCurrentLine.Text = idx < 0 ? "♫" : res.SyncedLines[idx].Text;
                 if (fullLyricsExpanded && idx + 1 < res.SyncedLines.Count)
                 {
                     var nextLines = new StringBuilder();
@@ -1785,42 +1828,104 @@ namespace NotchX
             {
                 string[] lines = res.PlainText.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
                 lyricCurrentLine.Text = lines.Length > 0 ? lines[0] : "Lyrics available";
-                lyricNextLine.Text = lines.Length > 1 ? lines[1] : "";
+                lyricNextLine.Text = lines.Length > 1 ? string.Join("\n", lines, 1, Math.Min(fullLyricsExpanded ? 3 : 1, lines.Length - 1)) : "";
                 lyricNextLine.Visibility = lines.Length > 1 ? Visibility.Visible : Visibility.Collapsed;
             }
-            else
-            {
-                lyricCurrentLine.Text = "Searching LRCLIB synced lyrics...";
-                lyricNextLine.Visibility = Visibility.Collapsed;
-            }
+            lyricCurrentLine.ToolTip = lyricCurrentLine.Text;
+            toggleFullLyricsBtn.Visibility = (res.HasSynced ? res.SyncedLines.Count > 2 :
+                res.PlainText.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Length > 2)
+                ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private static string TrackKey(MediaSnapshot m)
+        {
+            return ((m.Title ?? "").Trim() + "|" + (m.Artist ?? "").Trim()).ToLowerInvariant();
+        }
+
+        private bool CanFinishSeek(MediaSnapshot m)
+        {
+            return scrubTrack != null && m.CanSeek && m.SourceApp == scrubTrack.SourceApp && m.AlbumTitle == scrubTrack.AlbumTitle &&
+                m.Title == scrubTrack.Title && m.Artist == scrubTrack.Artist && m.Duration == scrubTrack.Duration;
+        }
+
+        private void PreviewSeek(double x)
+        {
+            scrubRatio = Math.Max(0, Math.Min(1, x / Math.Max(1, progressCanvas.ActualWidth)));
+            mediaElapsed.Text = FormatTime(TimeSpan.FromSeconds(scrubTrack.Duration.TotalSeconds * scrubRatio));
+            RenderMediaProgress();
+        }
+
+        private void CancelSeek()
+        {
+            scrubTrack = null;
+            if (progressCanvas.IsMouseCaptured) progressCanvas.ReleaseMouseCapture();
         }
 
         private void RenderMediaProgress()
         {
             var m = media.Current;
-            double ratio = (m.HasTimeline && m.Duration.TotalSeconds > 0.1)
+            if (!m.HasTimeline) return;
+            double ratio = scrubTrack != null ? scrubRatio : (m.HasTimeline && m.Duration.TotalSeconds > 0.1)
                 ? m.Position.TotalSeconds / m.Duration.TotalSeconds
                 : 0.0;
             var theme = ThemeSpec.Get((SurfaceTheme)settings.Theme);
             Color accent = (settings.AlbumBackdrop && m.HasAccentColor) ? m.AccentColor : theme.Accent;
             Color track = theme.IsLight ? Color.FromArgb(42, 15, 23, 42) : Color.FromArgb(48, 255, 255, 255);
-            NotchRenderer.RenderProgressBar(progressCanvas, (ProgressBarStyle)settings.ProgressStyle, ratio, wavePhase, accent, track, m.IsPlaying);
+            NotchRenderer.RenderProgressBar(progressCanvas, (ProgressBarStyle)settings.ProgressStyle, ratio, SystemParameters.ClientAreaAnimation ? wavePhase : 0, accent, track, m.IsPlaying && SystemParameters.ClientAreaAnimation);
+        }
+
+        private void ToggleFocus()
+        {
+            if (focusFinished) ResetFocus();
+            if (sessionSeconds == 0) sessionSeconds = Math.Max(1, settings.FocusMinutes) * 60;
+            if (focusWatch.IsRunning) focusWatch.Stop(); else focusWatch.Start();
+            UpdateFocusUI();
+            UpdateCompactTicker();
+        }
+
+        private void ResetFocus()
+        {
+            focusWatch.Reset();
+            sessionSeconds = 0;
+            focusFinished = onBreak = false;
+            UpdateFocusUI();
+            UpdateCompactTicker();
+        }
+
+        private void CompleteInterval()
+        {
+            focusWatch.Stop();
+            bool startBreak = !onBreak && settings.BreakMinutes > 0;
+            string message = onBreak ? "Break complete" : "Focus complete";
+            if (startBreak)
+            {
+                onBreak = true;
+                sessionSeconds = settings.BreakMinutes * 60;
+                focusWatch.Restart();
+                message += " · " + settings.BreakMinutes + " min break";
+            }
+            else focusFinished = true;
+            tray.ShowBalloonTip(4000, "NotchX", message, Forms.ToolTipIcon.Info);
+            if (!expanded) ShowToast(message, -1);
         }
 
         private void UpdateFocusUI()
         {
-            int totalSec = Math.Max(60, settings.FocusMinutes * 60);
-            int remaining = Math.Max(0, totalSec - (int)focusWatch.Elapsed.TotalSeconds);
-            if (remaining == 0 && focusWatch.IsRunning)
+            int total = sessionSeconds > 0 ? sessionSeconds : Math.Max(1, settings.FocusMinutes) * 60;
+            int remaining = Math.Max(0, total - (int)focusWatch.Elapsed.TotalSeconds);
+            if (remaining == 0 && !focusFinished && sessionSeconds > 0)
             {
-                focusWatch.Stop();
-                focusFinished = true;
-                tray.ShowBalloonTip(4000, "NotchX", "Focus session complete!", Forms.ToolTipIcon.Info);
-                ShowToast("Focus Complete!", -1);
+                CompleteInterval();
+                if (!focusFinished) total = remaining = sessionSeconds;
             }
+            bool running = focusWatch.IsRunning;
+            bool paused = !running && !focusFinished && sessionSeconds > 0;
             focusCountdownText.Text = FormatTime(TimeSpan.FromSeconds(remaining));
-            focusStartBtn.Content = focusWatch.IsRunning ? "Pause" : (focusFinished ? "Restart" : (focusWatch.ElapsedTicks > 0 ? "Resume" : "Start"));
-            focusStatusText.Text = focusFinished ? "SESSION COMPLETE" : (focusWatch.IsRunning ? "FOCUSING" : "DEEP FOCUS");
+            focusStartBtn.Content = running ? "Pause" : focusFinished ? "Restart" : paused ? "Resume" : "Start";
+            focusStatusText.Text = focusFinished ? (onBreak ? "BREAK COMPLETE" : "SESSION COMPLETE") :
+                paused ? (onBreak ? "BREAK PAUSED" : "FOCUS PAUSED") : onBreak ? "BREAK" : running ? "FOCUSING" : "DEEP FOCUS";
+            focusRail.Visibility = sessionSeconds > 0 ? Visibility.Visible : Visibility.Collapsed;
+            focusProgress.ScaleX = Math.Min(1, focusWatch.Elapsed.TotalSeconds / total);
         }
 
         private void OnWeatherUpdated()
@@ -1903,6 +2008,7 @@ namespace NotchX
                         Opacity = item.Done ? 0.55 : 1.0
                     }
                 };
+                ButtonMotion.Attach(toggleBtn, GetMotionScale);
                 toggleBtn.Click += delegate
                 {
                     item.Done = !item.Done;
@@ -1916,6 +2022,7 @@ namespace NotchX
                     FontSize = 12,
                     Padding = new Thickness(5, 0, 5, 0)
                 };
+                ButtonMotion.Attach(delBtn, GetMotionScale);
                 delBtn.Click += delegate
                 {
                     persistent.Reminders.Remove(item);
@@ -2001,7 +2108,7 @@ namespace NotchX
             {
                 var empty = new TextBlock
                 {
-                    Text = "Shelf is empty. Drop files onto the notch/island, or click '+ Add' / 'Grab Explorer'.",
+                    Text = "Drop files here, then drag them into any app.",
                     FontSize = 11.5,
                     Margin = new Thickness(6, 18, 6, 18),
                     HorizontalAlignment = HorizontalAlignment.Center
@@ -2036,8 +2143,10 @@ namespace NotchX
 
                 var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
                 var openBtn = new Button { Style = (Style)window.FindResource("GhostBtn"), Content = "Open", Padding = new Thickness(6, 2, 6, 2), FontSize = 10.5 };
+                ButtonMotion.Attach(openBtn, GetMotionScale);
                 openBtn.Click += delegate { try { Process.Start(new ProcessStartInfo(item.FullPath) { UseShellExecute = true }); } catch (Exception) { } };
                 var convBtn = new Button { Style = (Style)window.FindResource("GhostBtn"), Content = "Convert", Padding = new Thickness(6, 2, 6, 2), FontSize = 10.5 };
+                ButtonMotion.Attach(convBtn, GetMotionScale);
                 convBtn.Click += delegate
                 {
                     var scr = Native.GetTargetScreen(settings.MonitorIndex);
@@ -2048,6 +2157,7 @@ namespace NotchX
                     });
                 };
                 var delBtn = new Button { Style = (Style)window.FindResource("GhostBtn"), Content = "×", Padding = new Thickness(6, 2, 6, 2), FontSize = 12 };
+                ButtonMotion.Attach(delBtn, GetMotionScale);
                 delBtn.Click += delegate { shelfItems.Remove(item); SaveShelfAndState(); RefreshShelfUI(); };
                 actions.Children.Add(openBtn);
                 actions.Children.Add(convBtn);
@@ -2220,8 +2330,10 @@ namespace NotchX
                     Padding = new Thickness(7, 2, 7, 2),
                     FontSize = 10
                 };
+                ButtonMotion.Attach(pinBtn, GetMotionScale);
                 pinBtn.Click += delegate { item.Pinned = !item.Pinned; SaveShelfAndState(); RefreshClipboardUI(); };
                 var copyBtn = new Button { Style = (Style)window.FindResource("PillBtn"), Content = "Copy", Padding = new Thickness(8, 2, 8, 2), FontSize = 10, Margin = new Thickness(4, 0, 0, 0) };
+                ButtonMotion.Attach(copyBtn, GetMotionScale);
                 copyBtn.Click += delegate
                 {
                     try
@@ -2243,6 +2355,7 @@ namespace NotchX
                     finally { suppressClipEvent = false; }
                 };
                 var delBtn = new Button { Style = (Style)window.FindResource("GhostBtn"), Content = "×", Padding = new Thickness(6, 2, 6, 2), FontSize = 12 };
+                ButtonMotion.Attach(delBtn, GetMotionScale);
                 delBtn.Click += delegate { clipboardItems.Remove(item); SaveShelfAndState(); RefreshClipboardUI(); };
 
                 btns.Children.Add(pinBtn); btns.Children.Add(copyBtn); btns.Children.Add(delBtn);
@@ -2254,7 +2367,7 @@ namespace NotchX
 
             if (shown == 0)
             {
-                var empty = new TextBlock { Text = "No clipboard items captured yet. Copy any text, link, image, or file.", FontSize = 11.5, Margin = new Thickness(6, 18, 6, 18), HorizontalAlignment = HorizontalAlignment.Center };
+                var empty = new TextBlock { Text = "Copied text, links, images and files appear here.", FontSize = 11.5, Margin = new Thickness(6, 18, 6, 18), HorizontalAlignment = HorizontalAlignment.Center };
                 empty.SetResourceReference(TextBlock.ForegroundProperty, "ThemeMuted");
                 clipboardList.Children.Add(empty);
             }
@@ -2316,6 +2429,7 @@ namespace NotchX
             if (string.IsNullOrEmpty(cmd)) return;
             termInput.Text = "";
             termHistory.Add(cmd);
+            if (termHistory.Count > 200) termHistory.RemoveAt(0);
             termHistoryIndex = -1;
 
             if (string.Equals(cmd, "cls", StringComparison.OrdinalIgnoreCase) ||
@@ -2371,17 +2485,24 @@ namespace NotchX
                     };
                     using (var proc = Process.Start(psi))
                     {
-                        string stdout = proc.StandardOutput.ReadToEnd();
-                        string stderr = proc.StandardError.ReadToEnd();
-                        proc.WaitForExit(15000);
+                        // Read concurrently so a full stderr pipe cannot stall stdout.
+                        var output = ReadTerminalOutput(proc.StandardOutput);
+                        var errors = ReadTerminalOutput(proc.StandardError);
+                        bool exited = proc.WaitForExit(15000);
+                        int code = exited ? proc.ExitCode : -1;
+                        bool drained = exited && Task.WaitAll(new Task[] { output, errors }, 1000);
+                        string stdout = output.Status == TaskStatus.RanToCompletion ? output.Result : "";
+                        string stderr = errors.Status == TaskStatus.RanToCompletion ? errors.Result : "";
+                        if (disposed) return;
                         window.Dispatcher.BeginInvoke(new Action(delegate
                         {
-                            if (!string.IsNullOrWhiteSpace(stdout))
-                                AppendTerminalBlock(stdout, false);
-                            if (!string.IsNullOrWhiteSpace(stderr))
-                                AppendTerminalBlock(stderr, true);
-                            if (string.IsNullOrWhiteSpace(stdout) && string.IsNullOrWhiteSpace(stderr))
-                                AppendTerminalLine("(exit " + proc.ExitCode + ")", false, proc.ExitCode != 0);
+                            if (disposed) return;
+                            if (!string.IsNullOrWhiteSpace(stdout)) AppendTerminalBlock(stdout, false);
+                            if (!string.IsNullOrWhiteSpace(stderr)) AppendTerminalBlock(stderr, true);
+                            if (!exited) AppendTerminalLine("Stopped waiting after 15 seconds. The command may still be running.", false, true);
+                            else if (!drained) AppendTerminalLine("Output incomplete. A child process still has the stream open.", false, true);
+                            else if (string.IsNullOrWhiteSpace(stdout) && string.IsNullOrWhiteSpace(stderr))
+                                AppendTerminalLine("(exit " + code + ")", false, code != 0);
                             termRunning = false;
                             termRunBtn.IsEnabled = true;
                         }));
@@ -2399,19 +2520,47 @@ namespace NotchX
             });
         }
 
+        private static async Task<string> ReadTerminalOutput(StreamReader reader)
+        {
+            const int limit = 32768;
+            var text = new StringBuilder();
+            var buffer = new char[4096];
+            int count;
+            bool truncated = false;
+            try
+            {
+                while ((count = await reader.ReadAsync(buffer, 0, buffer.Length).ConfigureAwait(false)) > 0)
+                {
+                    int retain = Math.Min(count, limit - text.Length);
+                    if (retain < count) truncated = true;
+                    if (retain > 0) text.Append(buffer, 0, retain);
+                }
+            }
+            catch (ObjectDisposedException) { truncated = true; }
+            catch (IOException) { truncated = true; }
+            if (truncated) text.AppendLine().Append("[Output truncated]");
+            return text.ToString();
+        }
+
         private void AppendTerminalBlock(string text, bool isError)
         {
             string[] lines = text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
             int limit = Math.Min(lines.Length, 40);
-            for (int i = 0; i < limit; i++) AppendTerminalLine(lines[i], false, isError);
-            if (lines.Length > limit) AppendTerminalLine("... (" + (lines.Length - limit) + " more lines)", false, false);
+            for (int i = 0; i < limit; i++) AddTerminalLine(lines[i], false, isError);
+            if (lines.Length > limit) AddTerminalLine("... (" + (lines.Length - limit) + " more lines)", false, false);
+            RefreshTerminalUI();
         }
 
         private void AppendTerminalLine(string text, bool isCmd, bool isErr)
         {
+            AddTerminalLine(text, isCmd, isErr);
+            RefreshTerminalUI();
+        }
+
+        private void AddTerminalLine(string text, bool isCmd, bool isErr)
+        {
             termLines.Add(new TerminalLine { Text = text, IsCommand = isCmd, IsError = isErr });
             while (termLines.Count > 140) termLines.RemoveAt(0);
-            RefreshTerminalUI();
         }
 
         private void RefreshTerminalUI()
@@ -2507,13 +2656,18 @@ namespace NotchX
 
         private async void RunAiPrompt()
         {
+            if (!aiAskBtn.IsEnabled) return;
             string prompt = aiPromptInput.Text.Trim();
             if (string.IsNullOrEmpty(prompt)) return;
             aiAskBtn.IsEnabled = false;
             aiResponseText.Text = "Querying local Ollama...";
-            string reply = await aiMonitor.RunQuickPromptAsync(prompt);
-            aiResponseText.Text = reply;
-            aiAskBtn.IsEnabled = true;
+            try
+            {
+                string reply = await aiMonitor.RunQuickPromptAsync(prompt);
+                if (!disposed) aiResponseText.Text = reply;
+            }
+            catch (Exception ex) { if (!disposed) aiResponseText.Text = ex.Message; }
+            finally { if (!disposed) aiAskBtn.IsEnabled = true; }
         }
 
         private void RegisterGlobalHotkeys()
@@ -2525,12 +2679,14 @@ namespace NotchX
                 Native.UnregisterHotKey(handle, HotkeyRadialId);
                 hotkeysRegistered = false;
             }
-            if (settings.GlobalHotkeyEnabled)
-            {
-                bool a = Native.RegisterHotKey(handle, HotkeyToggleId, Native.MOD_ALT | Native.MOD_NOREPEAT, 0x4E); // Alt+N
-                bool b = Native.RegisterHotKey(handle, HotkeyRadialId, Native.MOD_ALT | Native.MOD_NOREPEAT, 0x51); // Alt+Q
-                hotkeysRegistered = a || b;
-            }
+            bool converter = settings.ConverterHotkeyEnabled ?? settings.GlobalHotkeyEnabled;
+            bool toggleOk = settings.GlobalHotkeyEnabled && Native.RegisterHotKey(handle, HotkeyToggleId, Native.MOD_ALT | Native.MOD_NOREPEAT, 0x4E);
+            bool convertOk = converter && Native.RegisterHotKey(handle, HotkeyRadialId, Native.MOD_ALT | Native.MOD_NOREPEAT, 0x51);
+            hotkeysRegistered = toggleOk || convertOk;
+            ctrlConvertBtn.ToolTip = convertOk ? "Convert files (Alt+Q)" : "Convert files";
+            compactBtn.ToolTip = toggleOk ? "Click to open NotchX (Alt+N)" : "Click to open NotchX";
+            if (settings.GlobalHotkeyEnabled && !toggleOk) ShowToast("Alt+N is unavailable", -1);
+            else if (converter && !convertOk) ShowToast("Alt+Q is unavailable", -1);
         }
 
         private IntPtr WindowMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -2574,7 +2730,7 @@ namespace NotchX
 
         private static string FormatTime(TimeSpan time)
         {
-            if (time.TotalHours >= 1) return time.ToString(@"h\:mm\:ss", CultureInfo.InvariantCulture);
+            if (time.TotalHours >= 1) return ((int)time.TotalHours).ToString(CultureInfo.InvariantCulture) + time.ToString(@"\:mm\:ss", CultureInfo.InvariantCulture);
             return ((int)time.TotalMinutes).ToString(CultureInfo.InvariantCulture) + ":" + time.Seconds.ToString("00", CultureInfo.InvariantCulture);
         }
 
@@ -2588,6 +2744,7 @@ namespace NotchX
         public void Dispose()
         {
             disposed = true;
+            if (settingsWindow != null) settingsWindow.View.Close();
             tick.Stop();
             animator.Dispose();
             media.Dispose();

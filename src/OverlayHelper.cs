@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Reflection;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -65,7 +66,7 @@ namespace NotchX
             return win;
         }
 
-        public static void LaunchRegionSnip(Forms.Screen screen, Action<string> onCaptured)
+        public static void LaunchRegionSnip(Forms.Screen screen, Action<string, bool> onCaptured)
         {
             Canvas root;
             var win = CreateOverlayWindow(screen, out root);
@@ -156,36 +157,50 @@ namespace NotchX
                 win.Close();
 
                 if (w < 8 || h < 8) return;
-                win.Dispatcher.BeginInvoke(new Action(delegate
-                {
-                    System.Threading.Thread.Sleep(60);
-                    using (var bmp = Native.CaptureDesktopRegion(x, y, w, h))
-                    {
-                        if (bmp == null) return;
-                        string file = System.IO.Path.Combine(
-                            StorageManager.CapturesDir,
-                            "NotchX_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".png");
-                        bmp.Save(file, ImageFormat.Png);
-                        try
-                        {
-                            var ms = new MemoryStream();
-                            bmp.Save(ms, ImageFormat.Png);
-                            ms.Position = 0;
-                            var bi = new BitmapImage();
-                            bi.BeginInit();
-                            bi.CacheOption = BitmapCacheOption.OnLoad;
-                            bi.StreamSource = ms;
-                            bi.EndInit();
-                            bi.Freeze();
-                            Clipboard.SetImage(bi);
-                        }
-                        catch (Exception) { }
-                        if (onCaptured != null) onCaptured(file);
-                    }
-                }), System.Windows.Threading.DispatcherPriority.Background);
+                SaveRegion(x, y, w, h, onCaptured);
             };
 
             win.Show();
+        }
+
+        private static async void SaveRegion(int x, int y, int width, int height, Action<string, bool> finished)
+        {
+            // Give the compositor time to remove the selection overlay without blocking WPF.
+            await Task.Delay(60);
+            string file = null;
+            bool copied = false;
+            try
+            {
+                string path = System.IO.Path.Combine(StorageManager.CapturesDir,
+                    "NotchX_" + DateTime.Now.ToString("yyyyMMdd_HHmmss_fffffff") + ".png");
+                await Task.Run(delegate
+                {
+                    using (var bmp = Native.CaptureDesktopRegion(x, y, width, height))
+                    {
+                        if (bmp == null) throw new IOException("Capture unavailable");
+                        bmp.Save(path, ImageFormat.Png);
+                    }
+                });
+                file = path;
+                // Decode the saved PNG off-thread instead of encoding it a second time.
+                var image = await Task.Run(delegate
+                {
+                    var source = new BitmapImage();
+                    using (var input = File.OpenRead(path))
+                    {
+                        source.BeginInit();
+                        source.CacheOption = BitmapCacheOption.OnLoad;
+                        source.StreamSource = input;
+                        source.EndInit();
+                    }
+                    source.Freeze();
+                    return source;
+                });
+                Clipboard.SetImage(image);
+                copied = true;
+            }
+            catch (Exception) { /* The caller distinguishes save and clipboard failures. */ }
+            if (finished != null) finished(file, copied);
         }
 
         public static void LaunchColorPicker(Forms.Screen screen, Action<string> onPicked)
@@ -216,8 +231,12 @@ namespace NotchX
                 }
                 catch (Exception) { }
                 Point dip = win.PointFromScreen(new Point(pt.X, pt.Y));
-                Canvas.SetLeft(card, Math.Min(win.ActualWidth - 175, dip.X + 18));
-                Canvas.SetTop(card, Math.Min(win.ActualHeight - 60, dip.Y + 18));
+                // Flip away from the pointer near the edges so we never sample the loupe.
+                double left = dip.X + 18, top = dip.Y + 18;
+                if (left + card.ActualWidth > win.ActualWidth) left = dip.X - card.ActualWidth - 18;
+                if (top + card.ActualHeight > win.ActualHeight) top = dip.Y - card.ActualHeight - 18;
+                Canvas.SetLeft(card, Math.Max(0, left));
+                Canvas.SetTop(card, Math.Max(0, top));
             };
 
             win.Loaded += delegate

@@ -8,11 +8,17 @@ Based on OpenPixel / NotchPixel Deck, originally created by justnightt (https://
 
 ## Download
 
-[Download NotchX for Windows x64](https://github.com/Nawanshu07/NotchX/releases/latest/download/NotchX-win-x64.zip)
+[**Windows setup wizard**](https://github.com/Nawanshu07/NotchX/releases/latest/download/NotchX-Setup.exe) · [Portable ZIP](https://github.com/Nawanshu07/NotchX/releases/latest/download/NotchX-win-x64.zip) · [SHA-256 checksums](https://github.com/Nawanshu07/NotchX/releases/latest/download/SHA256SUMS.txt)
 
-Extract the ZIP into a folder and run **NotchX.exe**. Open the notification-area menu to enable **Start at sign-in** or **Quit NotchX**. The download includes the app, instructions, and licenses. Releases are unsigned.
+Requires Windows 10 version 1809 or later, or Windows 11, on x64 with .NET Framework 4.8. Releases are unsigned.
 
-Windows 10/11 x64 with .NET Framework 4.8 is required. The app has been tested on Windows 11.
+1. If NotchX is running, choose **Quit NotchX** from the system tray.
+2. Run **NotchX-Setup.exe** to install for your Windows account. You can choose a folder and add a desktop shortcut. For portable use, extract the ZIP and run **NotchX.exe** instead.
+3. Press **Alt+N** to expand the notch. Open the gear to customize it. Use the tray menu to enable **Start at sign-in**. If moving from a portable copy, enable this again from the installed app.
+
+To uninstall, quit NotchX and use Windows **Settings > Apps**. Your preferences and local history are kept.
+
+<img src="docs/appearance.png" width="660" alt="Appearance settings with the island preview, material choices and size controls">
 
 ## Features
 
@@ -31,12 +37,24 @@ Windows 10/11 x64 with .NET Framework 4.8 is required. The app has been tested o
 | Expand or collapse | Click the notch or press Alt+N |
 | Collapse | Esc |
 | File converter | Alt+Q |
-| Appearance and behavior | Settings tab |
+| Switch tabs | Ctrl+Tab or Ctrl+Shift+Tab |
+| Appearance and behavior | Settings gear |
 | Exit | Right-click the notch or tray icon, then Quit NotchX |
 
 ## Build
 
-Run `powershell -ExecutionPolicy Bypass -File .\build.ps1` from the project folder. The build uses the Windows .NET Framework compiler and Windows metadata, embeds the supplied fonts, and writes **NotchX.exe**. Quit a running copy before rebuilding.
+Run the following from the repository root in 64-bit Windows PowerShell.
+
+~~~powershell
+.\build.ps1
+.\.build\NotchX.exe
+~~~
+
+The build uses the Windows .NET Framework compiler and Windows metadata. It embeds the XAML, icon and Inter fonts. Only one instance can run per session.
+
+To produce both downloads and their checksums in **dist/**, install [Inno Setup 6.3 or later in the 6.x series](https://jrsoftware.org/isdl.php) and run **.\scripts\package.ps1**.
+
+See the [contributor guide](CONTRIBUTING.md) and [changelog](CHANGELOG.md).
 
 ## Data and network access
 
@@ -44,4 +62,4 @@ Settings, clipboard items, cached lyrics, and other app data live in `%LOCALAPPD
 
 ## License and attribution
 
-The application source is available under [LICENSE](LICENSE). The Inter font files use the SIL Open Font License 1.1, included in [assets/fonts/LICENSE.txt](assets/fonts/LICENSE.txt). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for attribution.
+NotchX is source-available under the [personal use and mandatory attribution license](LICENSE). The Inter font files use the SIL Open Font License 1.1, included in [assets/fonts/LICENSE.txt](assets/fonts/LICENSE.txt). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for attribution.

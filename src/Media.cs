@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Media;
@@ -56,7 +57,23 @@ namespace NotchX
         public Color AccentColor { get; private set; }
         public bool HasAccentColor { get; private set; }
         public bool HasTimeline { get; private set; }
-        public TimeSpan Position { get; private set; }
+        internal TimeSpan TimelineStart { get; private set; }
+        private TimeSpan samplePosition;
+        private long sampleTime;
+        private double speed;
+        public TimeSpan Position
+        {
+            get
+            {
+                if (!HasTimeline || !IsPlaying || sampleTime == 0) return samplePosition;
+                // Spotify publishes timeline anchors several seconds apart. Interpolate
+                // from the latest anchor with a monotonic clock until the next refresh.
+                double delta = (Stopwatch.GetTimestamp() - sampleTime) / (double)Stopwatch.Frequency;
+                return TimeSpan.FromTicks(Math.Min(Duration.Ticks, samplePosition.Ticks +
+                    (long)(Math.Min(5, delta) * speed * TimeSpan.TicksPerSecond)));
+            }
+            private set { samplePosition = value; }
+        }
         public TimeSpan Duration { get; private set; }
         internal GlobalSystemMediaTransportControlsSession Session { get; private set; }
 
@@ -93,11 +110,15 @@ namespace NotchX
             IsShuffleActive = playback.IsShuffleActive.HasValue && playback.IsShuffleActive.Value;
             if (timeline != null && timeline.EndTime > timeline.StartTime)
             {
+                TimelineStart = timeline.StartTime;
                 Duration = timeline.EndTime - timeline.StartTime;
+                sampleTime = Stopwatch.GetTimestamp();
+                speed = playback.PlaybackRate ?? 1.0;
+                if (!(speed > 0 && speed <= 16)) speed = 1;
                 double elapsed = (timeline.Position - timeline.StartTime).TotalSeconds;
                 if (IsPlaying && timeline.LastUpdatedTime.Year >= 1970)
                     elapsed += Math.Max(0, (DateTimeOffset.UtcNow - timeline.LastUpdatedTime).TotalSeconds) *
-                        (playback.PlaybackRate ?? 1.0);
+                        speed;
                 Position = elapsed <= 0 || double.IsNaN(elapsed) ? TimeSpan.Zero :
                     elapsed >= Duration.TotalSeconds ? Duration : TimeSpan.FromSeconds(elapsed);
                 HasTimeline = true;
@@ -284,11 +305,11 @@ namespace NotchX
                         byte r = pixels[idx + 2];
                         int max = Math.Max(r, Math.Max(g, b));
                         int min = Math.Min(r, Math.Min(g, b));
-                        if (max < 42 || min > 225) continue;
+                        if (pixels[idx + 3] < 192 || max < 80 || min > 225) continue;
                         double sat = max == 0 ? 0 : (max - min) / (double)max;
                         double lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0;
                         double lumPenalty = 1.0 - Math.Abs(lum - 0.56) * 1.1;
-                        double score = sat * 1.8 + lumPenalty * 0.6;
+                        double score = sat * 0.9 + lumPenalty + (max - min) / 255.0;
                         if (score > bestScore)
                         {
                             bestScore = score;
@@ -297,11 +318,12 @@ namespace NotchX
                     }
                 }
                 if (bestScore < 0) return false;
-                // Lift very dark extracted colors slightly so text/visualizer remains vibrant
-                color = Color.FromRgb(
-                    (byte)Math.Min(255, Math.Max((int)bestR, 58)),
-                    (byte)Math.Min(255, Math.Max((int)bestG, 58)),
-                    (byte)Math.Min(255, Math.Max((int)bestB, 58)));
+                // Preserve the cover hue but lift the luminance on black and glass.
+                double luma = 0.2126 * bestR + 0.7152 * bestG + 0.0722 * bestB;
+                double lift = luma < 172 ? (172 - luma) / (255 - luma) : 0;
+                color = Color.FromRgb((byte)Math.Round(bestR + (255 - bestR) * lift),
+                    (byte)Math.Round(bestG + (255 - bestG) * lift),
+                    (byte)Math.Round(bestB + (255 - bestB) * lift));
                 return true;
             }
             catch (Exception)
@@ -317,11 +339,11 @@ namespace NotchX
         public void ToggleRepeat() { Send(Command.Repeat); }
         public void ToggleShuffle() { Send(Command.Shuffle); }
 
-        public void SeekTo(TimeSpan targetPosition)
+        public void SeekTo(MediaSnapshot snapshot, TimeSpan targetPosition)
         {
-            var session = Current.Session;
-            if (disposed || session == null) return;
-            long ticks = Math.Max(0, targetPosition.Ticks);
+            var session = snapshot.Session;
+            if (disposed || session == null || !snapshot.CanSeek) return;
+            long ticks = snapshot.TimelineStart.Ticks + Math.Min(snapshot.Duration.Ticks, Math.Max(0, targetPosition.Ticks));
             Task.Run(async delegate
             {
                 try

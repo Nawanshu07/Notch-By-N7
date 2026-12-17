@@ -55,7 +55,8 @@ namespace NotchX
     {
         private static readonly Regex LrcTag = new Regex(@"\[(\d{1,3}):(\d{2})(?:\.(\d{1,3}))?\]", RegexOptions.Compiled);
         private readonly JavaScriptSerializer json = new JavaScriptSerializer();
-        private string lastKey = "";
+        private volatile string lastKey = "";
+        private string requestedKey = "";
         private LyricsResult current = new LyricsResult();
         private int fetching;
 
@@ -67,19 +68,24 @@ namespace NotchX
             {
                 if (!string.IsNullOrEmpty(lastKey))
                 {
-                    lastKey = "";
+                    requestedKey = lastKey = "";
                     current = new LyricsResult();
                     if (onUpdated != null) onUpdated();
                 }
                 return;
             }
             string key = (title.Trim() + "|" + (artist ?? "").Trim()).ToLowerInvariant();
-            if (key == lastKey) return;
-            lastKey = key;
-            current = new LyricsResult { TrackKey = key };
-            if (onUpdated != null) onUpdated();
+            if (key != lastKey)
+            {
+                lastKey = key;
+                current = new LyricsResult { TrackKey = key };
+                requestedKey = "";
+                if (onUpdated != null) onUpdated();
+            }
+            if (requestedKey == key) return;
 
             if (Interlocked.CompareExchange(ref fetching, 1, 0) != 0) return;
+            requestedKey = key;
             Task.Run(async delegate
             {
                 try

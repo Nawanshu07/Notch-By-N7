@@ -169,6 +169,8 @@ namespace NotchX
         public bool SlimIdle { get; set; }
         public bool HideFullscreen { get; set; }
         public bool HoverToOpen { get; set; }
+        public bool? ConverterHotkeyEnabled { get; set; }
+        public int BreakMinutes { get; set; }
         public bool GlobalHotkeyEnabled { get; set; }
         public bool KeepAwake { get; set; }
         public bool AllowScreenCapture { get; set; }
@@ -181,6 +183,9 @@ namespace NotchX
         public List<int> HiddenTabs { get; set; }
         public int MonitorIndex { get; set; }
         public int MotionPreset { get; set; } // 0=Crisp, 1=Fluid (default), 2=Silky
+        public int CompactWidth { get; set; }
+        public int CompactHeight { get; set; }
+        public int ExpandedSizePercent { get; set; }
 
         public NotchSettings()
         {
@@ -206,6 +211,9 @@ namespace NotchX
             HiddenTabs = new List<int>();
             MonitorIndex = 0;
             MotionPreset = 1; // Fluid default tailored for high-refresh displays
+            CompactWidth = 228;
+            CompactHeight = 34;
+            ExpandedSizePercent = 100;
         }
     }
 
@@ -450,6 +458,11 @@ namespace NotchX
                     if (loaded != null)
                     {
                         loaded.Theme = (int)ThemeSpec.Get((SurfaceTheme)loaded.Theme).Id;
+                        loaded.CompactWidth = Math.Max(160, Math.Min(480, loaded.CompactWidth > 0 ? loaded.CompactWidth : 228));
+                        loaded.CompactHeight = Math.Max(28, Math.Min(60, loaded.CompactHeight > 0 ? loaded.CompactHeight : 34));
+                        loaded.ExpandedSizePercent = Math.Max(80, Math.Min(135, loaded.ExpandedSizePercent > 0 ? loaded.ExpandedSizePercent : 100));
+                        if (!loaded.ConverterHotkeyEnabled.HasValue) loaded.ConverterHotkeyEnabled = loaded.GlobalHotkeyEnabled;
+                        if (loaded.BreakMinutes < 0 || loaded.BreakMinutes > 60) loaded.BreakMinutes = 0;
                         if (loaded.HiddenTabs == null) loaded.HiddenTabs = new List<int>();
                         if (string.IsNullOrEmpty(loaded.TerminalCwd))
                             loaded.TerminalCwd = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -459,7 +472,7 @@ namespace NotchX
                 }
             }
             catch (Exception) { }
-            return new NotchSettings();
+            return new NotchSettings { ConverterHotkeyEnabled = true };
         }
 
         public static void SaveSettings(NotchSettings settings)

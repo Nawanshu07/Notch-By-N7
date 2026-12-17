@@ -26,3 +26,5 @@ Desktop.ini
 # Local planning notes
 progress.md
 design-system/
+
+.local/
