@@ -276,7 +276,7 @@ namespace NotchX
                     mi.cbSize = Marshal.SizeOf(typeof(MONITORINFO));
                     if (GetMonitorInfo(hMon, ref mi))
                     {
-                        // Only hide if the fullscreen app is on the same monitor as NotchX
+                        // Only hide if the fullscreen app is on the same monitor as UnseenN7
                         Rectangle fgMon = new Rectangle(mi.rcMonitor.Left, mi.rcMonitor.Top,
                             mi.rcMonitor.Right - mi.rcMonitor.Left, mi.rcMonitor.Bottom - mi.rcMonitor.Top);
                         if (!fgMon.IntersectsWith(monBounds))
@@ -312,20 +312,49 @@ namespace NotchX
             return (style & WS_MAXIMIZE) == 0;
         }
 
-        public static bool IsActiveAppMaximizedOrCoveringTop(IntPtr ownWindow, Forms.Screen targetScreen)
+        // Layered WPF windows otherwise intercept clicks until the last animation frame.
+        public static void SetClickThrough(IntPtr hwnd, bool enabled)
         {
-            var foreground = GetForegroundWindow();
-            if (foreground == IntPtr.Zero || foreground == ownWindow) return false;
-            var name = new StringBuilder(128);
-            GetClassName(foreground, name, name.Capacity);
-            string cls = name.ToString();
-            if (cls == "Progman" || cls == "WorkerW" || cls == "Shell_TrayWnd" || cls == "Shell_SecondaryTrayWnd")
-                return false;
-            Rect rect;
-            if (!GetWindowRect(foreground, out rect)) return false;
-            Rectangle mon = targetScreen != null ? targetScreen.Bounds : Forms.Screen.PrimaryScreen.Bounds;
-            int center = mon.Left + mon.Width / 2;
-            return rect.Top <= mon.Top + 36 && rect.Left <= center && rect.Right >= center;
+            const int WS_EX_TRANSPARENT = 0x20;
+            int style = GetWindowLong(hwnd, GWL_EXSTYLE);
+            int next = enabled ? style | WS_EX_TRANSPARENT : style & ~WS_EX_TRANSPARENT;
+            if (style != next) SetWindowLong(hwnd, GWL_EXSTYLE, next);
+        }
+
+        private delegate bool WindowVisitor(IntPtr hwnd, IntPtr state);
+        [DllImport("user32.dll")]
+        private static extern bool EnumWindows(WindowVisitor visitor, IntPtr state);
+
+        // Include inactive windows so their caption can be grabbed on the first click.
+        public static bool TitleBarUnderPill(IntPtr ownWindow, Rectangle pill, int captionHeight)
+        {
+            bool overlap = false;
+            EnumWindows(delegate(IntPtr hwnd, IntPtr state)
+            {
+                if (hwnd == ownWindow || !IsWindowVisible(hwnd) || IsIconic(hwnd)) return true;
+                Rect r;
+                if (!GetWindowRect(hwnd, out r) || r.Right <= pill.Left || r.Left >= pill.Right ||
+                    r.Top >= pill.Bottom || r.Bottom <= pill.Top) return true;
+                int style = GetWindowLong(hwnd, GWL_STYLE);
+                const int WS_THICKFRAME = 0x00040000;
+                if ((style & WS_CAPTION) != WS_CAPTION && (style & WS_THICKFRAME) == 0) return true;
+                int cloaked;
+                if (DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, out cloaked, sizeof(int)) == 0 && cloaked != 0)
+                    return true;
+                Rect frame;
+                if (DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, out frame, Marshal.SizeOf(typeof(Rect))) == 0)
+                    r = frame;
+                Rectangle bounds = Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom);
+                if (!bounds.IntersectsWith(pill)) return true;
+                // A maximized window follows the separate fullscreen preference.
+                if ((style & WS_MAXIMIZE) == 0 && r.Top + captionHeight > pill.Top)
+                {
+                    overlap = true;
+                    return false;
+                }
+                return !bounds.Contains(pill);
+            }, IntPtr.Zero);
+            return overlap;
         }
 
         public static BitmapSource GetShellFileIcon(string path)

@@ -1,14 +1,14 @@
-#define Version GetVersionNumbersString("..\.build\NotchX.exe")
+#define Version GetVersionNumbersString("..\.build\UnseenN7.exe")
 [Setup]
 AppId=NotchX.Desktop
-AppName=NotchX
+AppName=UnseenN7
 VersionInfoVersion={#Version}
 AppVersion={#Version}
-AppPublisher=NotchX contributors
+AppPublisher=UnseenN7 contributors
 AppSupportURL=https://github.com/Nawanshu07/NotchX/issues
 AppUpdatesURL=https://github.com/Nawanshu07/NotchX/releases
-DefaultDirName={localappdata}\Programs\NotchX
-DefaultGroupName=NotchX
+DefaultDirName={localappdata}\Programs\UnseenN7
+DefaultGroupName=UnseenN7
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 MinVersion=10.0.17763
@@ -19,39 +19,39 @@ WizardSmallImageFile=..\.build\icon.bmp
 DisableWelcomePage=no
 DisableDirPage=no
 DisableProgramGroupPage=yes
-UninstallDisplayIcon={app}\NotchX.exe
+UninstallDisplayIcon={app}\UnseenN7.exe
 OutputDir=..\dist
-OutputBaseFilename=NotchX-Setup
+OutputBaseFilename=UnseenN7-Setup
 LicenseFile=..\LICENSE
 Compression=lzma2
 SolidCompression=yes
 
 [Messages]
-WelcomeLabel1=Welcome to NotchX
-WelcomeLabel2=Set up NotchX for your Windows account. Quit any running copy from the system tray before continuing.%n%nBased on OpenPixel / NotchPixel Deck, originally created by justnightt (https://github.com/JustNightt/OpenPixel).
+WelcomeLabel1=Welcome to UnseenN7
+WelcomeLabel2=Set up UnseenN7 for your Windows account. Quit any running copy from the system tray before continuing.%n%nBased on OpenPixel / NotchPixel Deck, originally created by justnightt (https://github.com/JustNightt/OpenPixel).
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
 
 [Files]
-Source: "..\.build\NotchX.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\.build\UnseenN7.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"
 Source: "..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"
 Source: "..\assets\fonts\LICENSE.txt"; DestDir: "{app}\assets\fonts"
 
 [Icons]
-Name: "{group}\NotchX"; Filename: "{app}\NotchX.exe"
-Name: "{userdesktop}\NotchX"; Filename: "{app}\NotchX.exe"; Tasks: desktopicon
+Name: "{group}\UnseenN7"; Filename: "{app}\UnseenN7.exe"
+Name: "{userdesktop}\UnseenN7"; Filename: "{app}\UnseenN7.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\NotchX.exe"; Description: "Launch NotchX"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\UnseenN7.exe"; Description: "Launch UnseenN7"; Flags: postinstall nowait skipifsilent
 
 [Code]
 function InitializeSetup(): Boolean;
 begin
   Result := IsDotNetInstalled(net48, 0);
   if not Result then
-    SuppressibleMsgBox('Install .NET Framework 4.8 or newer before installing NotchX.', mbError, MB_OK, IDOK);
+    SuppressibleMsgBox('Install .NET Framework 4.8 or newer before installing UnseenN7.', mbError, MB_OK, IDOK);
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
@@ -59,7 +59,7 @@ begin
   Result := True;
   if (CurPageID = wpReady) and (not WizardSilent) and CheckForMutexes('Local\NotchX.Desktop.v2') then
   begin
-    MsgBox('Choose Quit NotchX from the system tray, then click Install again.', mbInformation, MB_OK);
+    MsgBox('Choose Quit UnseenN7 from the system tray, then click Install again.', mbInformation, MB_OK);
     Result := False;
   end;
 end;
@@ -71,7 +71,7 @@ var
 begin
   if Step <> usUninstall then Exit;
   Key := 'Software\Microsoft\Windows\CurrentVersion\Run';
-  if RegQueryStringValue(HKCU, Key, 'NotchX', Command) and
-     (CompareText(Command, ExpandConstant('"{app}\NotchX.exe"')) = 0) then
-    RegDeleteValue(HKCU, Key, 'NotchX');
+  if RegQueryStringValue(HKCU, Key, 'UnseenN7', Command) and
+     (CompareText(Command, ExpandConstant('"{app}\UnseenN7.exe"')) = 0) then
+    RegDeleteValue(HKCU, Key, 'UnseenN7');
 end;

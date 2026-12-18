@@ -14,11 +14,13 @@ namespace NotchX
         public double DampingRatio { get; set; }
         public double Epsilon { get; set; }
 
+        private double easeStart, easeTangent, easeTime, easeDuration;
+
         public bool IsSettled
         {
             get
             {
-                return Math.Abs(Target - Value) <= Epsilon && Math.Abs(Velocity) <= Epsilon * 6.0;
+                return easeDuration == 0 && Math.Abs(Target - Value) <= Epsilon && Math.Abs(Velocity) <= Epsilon * 6.0;
             }
         }
 
@@ -32,6 +34,7 @@ namespace NotchX
 
         public void SetTarget(double target)
         {
+            easeDuration = 0;
             Target = target;
             if (!SystemParameters.ClientAreaAnimation)
             {
@@ -48,8 +51,45 @@ namespace NotchX
 
         public void Snap(double value)
         {
+            easeDuration = 0;
             Value = Target = value;
             Velocity = 0.0;
+        }
+
+        public void ResizeLength(double target, double scale)
+        {
+            double travel = Math.Min(1, Math.Abs(target - Value) / 290.0);
+            EaseTo(target, (0.235 + 0.22 * Math.Sqrt(travel)) * scale);
+        }
+
+        // Use the same time curve for the panel, its outline and the content reveal.
+        public void EaseTo(double target, double seconds)
+        {
+            if (!SystemParameters.ClientAreaAnimation || seconds <= 0) { Snap(target); return; }
+            if (target == Target && (easeDuration > 0 || IsSettled)) return;
+            double distance = Math.Abs(target - Value);
+            if (distance <= Epsilon) { Snap(target); return; }
+            easeStart = Value;
+            easeTime = 0;
+            easeDuration = seconds;
+            // Carry velocity through a reversal, limiting travel beyond the turning point.
+            double limit = Math.Min(58, distance * 1.5);
+            easeTangent = Math.Max(-limit, Math.Min(limit, Velocity * seconds));
+            Target = target;
+        }
+
+        private bool StepEase(double dt)
+        {
+            easeTime += dt;
+            if (easeTime >= easeDuration) { Snap(Target); return true; }
+            double t = easeTime / easeDuration;
+            double u = 1 - t;
+            double delta = Target - easeStart;
+            // Integrated 60 t² (1-t)³ has zero velocity and acceleration at both ends.
+            double ease = 1 - u*u*u*u * (1 + 4*t + 10*t*t);
+            Value = easeStart + delta * ease + easeTangent * t*u*u*u * (1 + 3*t);
+            Velocity = (delta * 60*t*t*u*u*u + easeTangent * u*u * (1 + 2*t - 15*t*t)) / easeDuration;
+            return true;
         }
 
         public void Impulse(double velocityDelta)
@@ -63,11 +103,11 @@ namespace NotchX
             if (!SystemParameters.ClientAreaAnimation)
             {
                 bool changed = Math.Abs(Value - Target) > 1e-6;
-                Value = Target;
-                Velocity = 0.0;
+                Snap(Target);
                 return changed;
             }
 
+            if (easeDuration > 0) return StepEase(dt);
             if (IsSettled)
             {
                 bool snapDiff = Math.Abs(Value - Target) > 1e-6;
@@ -157,6 +197,19 @@ namespace NotchX
             TabFade = new SpringValue(1.0, 0.28, 0.94, 0.002);
             ContentScale = new SpringValue(1.0, 0.30, 0.94, 0.001);
             wallClock.Start();
+        }
+
+        public void MorphPanel(bool opening, double width, double height, double top, double radius, double scale)
+        {
+            double goal = opening ? 1 : 0;
+            double remaining = Math.Min(1, Math.Abs(goal - ExpandProgress.Value));
+            // A reversal close to the endpoint needs less time than a complete opening.
+            double duration = (opening ? 0.405 : 0.335) * scale * (0.42 + 0.58 * Math.Sqrt(remaining));
+            Width.EaseTo(width, duration * (opening ? 0.93 : 1));
+            Height.EaseTo(height, duration * (opening ? 1 : 0.95));
+            TopY.EaseTo(top, duration);
+            CornerRadius.EaseTo(radius, duration);
+            ExpandProgress.EaseTo(goal, duration);
         }
 
         public void SetContinuous(bool active)

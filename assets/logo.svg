@@ -1,16 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="NotchX">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="512" height="512">
+  <title>UnseenN7</title>
   <defs>
-    <linearGradient id="tile" x2=".6" y2="1">
-      <stop stop-color="#34354b"/><stop offset=".9" stop-color="#090a12"/>
+    <linearGradient id="blue" x1=".15" y1="0" x2=".85" y2="1">
+      <stop stop-color="#369aff"/><stop offset=".48" stop-color="#1462f1"/><stop offset="1" stop-color="#2731bb"/>
     </linearGradient>
-    <linearGradient id="violet" x2="1" y2="1">
-      <stop stop-color="#fff4fc"/><stop offset=".45" stop-color="#c5a4ff"/><stop offset="1" stop-color="#6757ff"/>
-    </linearGradient>
-    <linearGradient id="ice" y1="1" x2="1" y2="0">
-      <stop stop-color="#5882ff"/><stop offset=".45" stop-color="#72e5ff"/><stop offset="1" stop-color="#f3ffff"/>
+    <linearGradient id="aqua" x1="0" y1="1" x2="1" y2="0">
+      <stop stop-color="#8ffff2"/><stop offset=".26" stop-color="#30e9f0"/>
+      <stop offset=".49" stop-color="#0386c5"/><stop offset=".6" stop-color="#26dced"/>
+      <stop offset="1" stop-color="#a2fff4"/>
     </linearGradient>
   </defs>
-  <rect x=".5" y=".5" width="63" height="63" rx="15" fill="url(#tile)" stroke="white" stroke-opacity=".31"/>
-  <path fill="url(#violet)" d="M13,14 H23 Q26,14 28,17 L51,50 H41 Q38,50 36,47 Z"/>
-  <path fill="url(#ice)" d="M13,50 L36,17 Q38,14 41,14 H51 L28,47 Q26,50 23,50 Z"/>
+  <rect width="128" height="128" rx="31" fill="url(#blue)"/>
+  <rect x="1" y="1" width="126" height="126" rx="30" fill="none" stroke="white" stroke-opacity=".16" stroke-width="2"/>
+  <path fill="white" d="M25 26H103V40L63 91H40L77 44H25Z"/>
+  <path fill="url(#aqua)" d="M25 55H43V64C43 92 85 92 85 64V55H103V64C103 116 25 116 25 64Z"/>
 </svg>

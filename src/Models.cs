@@ -166,6 +166,19 @@ namespace NotchX
         public bool AlbumBackdrop { get; set; }
         public bool ShowSyncedLyrics { get; set; }
         public bool CompactLyrics { get; set; }
+        public bool ShowConnection { get; set; }
+        public bool ShowSound { get; set; }
+        public bool ShowControlsIcon { get; set; }
+        public bool ClockSeconds { get; set; }
+        public bool TwelveHourClock { get; set; }
+        public bool ShowRemaining { get; set; }
+        public bool AdaptiveMusic { get; set; }
+        public bool PinCpu { get; set; }
+        public bool PinMemory { get; set; }
+        public bool PinGpu { get; set; }
+        public bool PinGpuTemp { get; set; }
+        public bool PinWeather { get; set; }
+        public bool PinNetwork { get; set; }
         public bool SlimIdle { get; set; }
         public bool HideFullscreen { get; set; }
         public bool HoverToOpen { get; set; }
@@ -197,6 +210,9 @@ namespace NotchX
             AlbumBackdrop = true;
             ShowSyncedLyrics = true;
             CompactLyrics = true;
+            ShowConnection = ShowSound = ShowControlsIcon = true;
+            ShowRemaining = true;
+            AdaptiveMusic = true;
             SlimIdle = false;
             HideFullscreen = true;
             HoverToOpen = false;
@@ -325,6 +341,8 @@ namespace NotchX
 
     public sealed class TelemetrySnapshot
     {
+        public bool WifiConnected { get; set; }
+        public bool WiredConnected { get; set; }
         public float CpuPercent { get; set; }
         public float RamPercent { get; set; }
         public float RamUsedGb { get; set; }
@@ -431,7 +449,7 @@ namespace NotchX
             get
             {
                 string pics = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
-                string dir = Path.Combine(string.IsNullOrEmpty(pics) ? BaseDir : pics, "NotchX");
+                string dir = Path.Combine(string.IsNullOrEmpty(pics) ? BaseDir : pics, "UnseenN7");
                 if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
                 return dir;
             }

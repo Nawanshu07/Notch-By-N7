@@ -32,7 +32,7 @@ namespace NotchX
             catch (Exception) { }
             var handler = new HttpClientHandler { AutomaticDecompression = DecompressionMethods.GZip };
             Client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(10) };
-            Client.DefaultRequestHeaders.UserAgent.ParseAdd("NotchX/2.0 (Windows Desktop)");
+            Client.DefaultRequestHeaders.UserAgent.ParseAdd("UnseenN7/2.0 (Windows Desktop)");
         }
     }
 
@@ -556,10 +556,16 @@ namespace NotchX
             try
             {
                 long recv = 0, sent = 0;
+                snapshot.WifiConnected = snapshot.WiredConnected = false;
                 foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
                 {
                     if (ni.OperationalStatus != OperationalStatus.Up) continue;
                     if (ni.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
+                    if (ni.NetworkInterfaceType == NetworkInterfaceType.Wireless80211)
+                        snapshot.WifiConnected = true;
+                    else if (ni.NetworkInterfaceType == NetworkInterfaceType.Ethernet ||
+                             ni.NetworkInterfaceType == NetworkInterfaceType.GigabitEthernet)
+                        snapshot.WiredConnected = true;
                     var stats = ni.GetIPStatistics();
                     recv += stats.BytesReceived;
                     sent += stats.BytesSent;

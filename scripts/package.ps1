@@ -39,15 +39,15 @@ try {
 if ($LASTEXITCODE) { throw 'Setup compilation failed.' }
 
 Add-Type -AssemblyName System.IO.Compression,System.IO.Compression.FileSystem
-$archive = "$dist\NotchX-win-x64.zip"
+$archive = "$dist\UnseenN7-win-x64.zip"
 $stream = [IO.File]::Create($archive)
 try {
     $zip = [IO.Compression.ZipArchive]::new($stream, 'Create')
-    foreach ($file in '.build/NotchX.exe','LICENSE','THIRD_PARTY_NOTICES.md','assets/fonts/LICENSE.txt','README.md','assets/logo.png','docs/appearance.png') {
+    foreach ($file in '.build/UnseenN7.exe','LICENSE','THIRD_PARTY_NOTICES.md','assets/fonts/LICENSE.txt','README.md','assets/logo.png','docs/appearance.png') {
         [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, "$root\$file", ($file -replace '^\.build/', ''))
     }
 } finally { if ($zip) { $zip.Dispose() }; $stream.Dispose() }
 
-Get-FileHash -Algorithm SHA256 -LiteralPath "$dist\NotchX-Setup.exe",$archive |
+Get-FileHash -Algorithm SHA256 -LiteralPath "$dist\UnseenN7-Setup.exe",$archive |
     ForEach-Object { '{0}  {1}' -f $_.Hash.ToLowerInvariant(), (Split-Path $_.Path -Leaf) } |
     Set-Content "$dist\SHA256SUMS.txt" -Encoding ASCII

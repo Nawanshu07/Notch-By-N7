@@ -172,7 +172,7 @@ namespace NotchX
             try
             {
                 string path = System.IO.Path.Combine(StorageManager.CapturesDir,
-                    "NotchX_" + DateTime.Now.ToString("yyyyMMdd_HHmmss_fffffff") + ".png");
+                    "UnseenN7_" + DateTime.Now.ToString("yyyyMMdd_HHmmss_fffffff") + ".png");
                 await Task.Run(delegate
                 {
                     using (var bmp = Native.CaptureDesktopRegion(x, y, width, height))
@@ -389,7 +389,7 @@ namespace NotchX
                         }
                         catch (Exception ex)
                         {
-                            MessageBox.Show("Conversion failed: " + ex.Message, "NotchX", MessageBoxButton.OK, MessageBoxImage.Warning);
+                            MessageBox.Show("Conversion failed: " + ex.Message, "UnseenN7", MessageBoxButton.OK, MessageBoxImage.Warning);
                         }
                     };
                     Canvas.SetLeft(chip, cx - 38);

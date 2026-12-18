@@ -32,10 +32,10 @@ $argsList = @(
     '/platform:x64',
     '/optimize+',
     '/codepage:65001',
-    "/out:$PSScriptRoot\.build\NotchX.exe",
+    "/out:$PSScriptRoot\.build\UnseenN7.exe",
     "/win32manifest:$PSScriptRoot\src\app.manifest",
     "/win32icon:$icon",
-    "/resource:$PSScriptRoot\.build\NotchX.g.resources,NotchX.g.resources",
+    "/resource:$PSScriptRoot\.build\UnseenN7.g.resources,UnseenN7.g.resources",
     "/resource:$PSScriptRoot\src\SettingsWindow.xaml,SettingsWindow.xaml",
     "/resource:$PSScriptRoot\src\Notch.xaml,Notch.xaml",
     "/resource:$PSScriptRoot\src\OverlayWindow.xaml,OverlayWindow.xaml"
@@ -43,5 +43,5 @@ $argsList = @(
 foreach ($ref in $refs) { $argsList += "/reference:$ref" }
 $sources = Get-ChildItem -LiteralPath "$PSScriptRoot\src" -Filter '*.cs' -File | Sort-Object Name
 & "$fx\csc.exe" @argsList @($sources.FullName)
-if ($LASTEXITCODE -ne 0) { throw "NotchX build failed (compiler exit $LASTEXITCODE)." }
-Get-Item -LiteralPath "$PSScriptRoot\.build\NotchX.exe" | Select-Object FullName, Length
+if ($LASTEXITCODE -ne 0) { throw "UnseenN7 build failed (compiler exit $LASTEXITCODE)." }
+Get-Item -LiteralPath "$PSScriptRoot\.build\UnseenN7.exe" | Select-Object FullName, Length

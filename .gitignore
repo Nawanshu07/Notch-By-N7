@@ -1,5 +1,6 @@
 # Compiled app and release packages
 NotchX.exe
+UnseenN7.exe
 .build/
 dist/
 *.zip

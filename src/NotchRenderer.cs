@@ -324,7 +324,7 @@ namespace NotchX
             });
         }
 
-        public static void RenderGitHubHeatmap(Canvas canvas, GitHubSnapshot snapshot, Color accentColor, bool isLightTheme)
+        public static void RenderGitHubHeatmap(Canvas canvas, GitHubSnapshot snapshot)
         {
             if (canvas == null) return;
             canvas.Children.Clear();
@@ -344,13 +344,16 @@ namespace NotchX
             double pitch = size + gap;
             double leftMargin = Math.Max(0.0, (w - (cols * pitch - gap)) * 0.5);
 
-            Color emptyColor = isLightTheme ? Color.FromArgb(42, 15, 23, 42) : Color.FromArgb(30, 255, 255, 255);
-            Brush[] brushes = new Brush[5];
-            brushes[0] = new SolidColorBrush(emptyColor);
-            brushes[1] = new SolidColorBrush(Color.FromArgb(85, accentColor.R, accentColor.G, accentColor.B));
-            brushes[2] = new SolidColorBrush(Color.FromArgb(145, accentColor.R, accentColor.G, accentColor.B));
-            brushes[3] = new SolidColorBrush(Color.FromArgb(205, accentColor.R, accentColor.G, accentColor.B));
-            brushes[4] = new SolidColorBrush(accentColor);
+            double topMargin = Math.Max(0.0, (h - (7 * pitch - gap)) * 0.5);
+
+            // Keep contribution intensity independent of the selected notch material.
+            Brush[] brushes = {
+                new SolidColorBrush(Color.FromRgb(35, 41, 46)),
+                new SolidColorBrush(Color.FromRgb(14, 68, 41)),
+                new SolidColorBrush(Color.FromRgb(0, 109, 50)),
+                new SolidColorBrush(Color.FromRgb(38, 166, 65)),
+                new SolidColorBrush(Color.FromRgb(57, 211, 83))
+            };
             for (int b = 0; b < 5; b++) brushes[b].Freeze();
 
             for (int i = 0; i < days.Count; i++)
@@ -359,7 +362,7 @@ namespace NotchX
                 int col = slot / 7;
                 int row = slot % 7;
                 var d = days[i];
-                int lvl = Math.Max(0, Math.Min(4, d.Level));
+                int lvl = Math.Max(d.Count > 0 ? 1 : 0, Math.Min(4, d.Level));
                 var rect = new Rectangle
                 {
                     Width = size,
@@ -370,7 +373,7 @@ namespace NotchX
                     ToolTip = string.Format("{0:MMM d, yyyy}: {1} contribution{2}", d.Date, d.Count, d.Count == 1 ? "" : "s")
                 };
                 Canvas.SetLeft(rect, leftMargin + col * pitch);
-                Canvas.SetTop(rect, row * pitch);
+                Canvas.SetTop(rect, topMargin + row * pitch);
                 canvas.Children.Add(rect);
             }
         }

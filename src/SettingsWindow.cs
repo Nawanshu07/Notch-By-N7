@@ -21,6 +21,8 @@ namespace NotchX
         private readonly DispatcherTimer save = new DispatcherTimer();
 
         private readonly Border surface;
+        private readonly MenuBar menuSample;
+        private TelemetrySnapshot sampleSource = new TelemetrySnapshot { WifiConnected = true };
         private readonly ScaleTransform zoom = new ScaleTransform();
         private int transitionId;
         private bool dismissing;
@@ -45,6 +47,7 @@ namespace NotchX
             expanded.Value = settings.ExpandedSizePercent;
             UpdateLabels();
 
+            menuSample = new MenuBar(Get<StackPanel>("MenuSampleIcons"));
             Configure();
             AttachFeedback(surface);
             Preview();
@@ -110,6 +113,23 @@ namespace NotchX
 
         private void Preview()
         {
+            Get<TextBlock>("MenuSampleTime").Text = MenuBar.Clock(DateTime.Now, settings);
+            Get<TextBlock>("MenuSampleDate").Text = DateTime.Now.ToString("ddd, d MMM", System.Globalization.CultureInfo.InvariantCulture);
+            bool controls = !settings.HiddenTabs.Contains((int)PanelTab.Controls);
+            if (settings.ShowSound && activePage != null && activePage.Name == "MenuBar") menuSample.SampleSound();
+            menuSample.Update(settings, sampleSource, controls);
+            Get<CheckBox>("ShowControlsIcon").IsEnabled = controls;
+            Get<CheckBox>("ShowControlsIcon").Content = controls ? "Controls shortcut" : "Enable Controls in Tabs to use this shortcut";
+            bool stats = settings.RestingMode == (int)RestingMode.Telemetry;
+            foreach (string name in new[] { "PinCpu", "PinMemory" })
+            {
+                var pin = Get<CheckBox>(name);
+                pin.IsEnabled = !stats;
+                pin.Opacity = stats ? 0.64 : 1;
+                pin.IsChecked = stats || (name == "PinCpu" ? settings.PinCpu : settings.PinMemory);
+                pin.ToolTip = stats ? "Included in Stats mode" : null;
+                ToolTipService.SetShowOnDisabled(pin, true);
+            }
             var pill = Get<Border>("Sample");
             bool island = settings.Shape == (int)NotchShape.Island;
             pill.Width = 74 + settings.CompactWidth * 0.37 * (settings.SlimIdle ? 0.76 : 1);
@@ -157,7 +177,7 @@ namespace NotchX
             marker.Y = tab.TranslatePoint(new Point(), nav).Y - ((RadioButton)nav.Children[0]).TranslatePoint(new Point(), nav).Y;
             marker.BeginAnimation(TranslateTransform.YProperty, animate ? Tween(start, marker.Y, 220) : null);
             var title = Get<TextBlock>("Heading");
-            title.Text = next.Name;
+            title.Text = next.Name == "MenuBar" ? "Menu bar" : next.Name;
             title.BeginAnimation(UIElement.OpacityProperty, animate ? Tween(0.5, 1, 155) : null);
             Get<ScrollViewer>("Scroll").ScrollToTop();
 
@@ -250,6 +270,19 @@ namespace NotchX
                     if (!show) settings.HiddenTabs.Add(id);
                 }, "Tabs");
             }
+            Switch("PinCpu", settings.PinCpu, v => settings.PinCpu = v, "Indicators");
+            Switch("PinMemory", settings.PinMemory, v => settings.PinMemory = v, "Indicators");
+            Switch("PinGpu", settings.PinGpu, v => settings.PinGpu = v, "Indicators");
+            Switch("PinGpuTemp", settings.PinGpuTemp, v => settings.PinGpuTemp = v, "Indicators");
+            Switch("PinNetwork", settings.PinNetwork, v => settings.PinNetwork = v, "Indicators");
+            Switch("PinWeather", settings.PinWeather, v => settings.PinWeather = v, "Indicators");
+            Switch("ShowConnection", settings.ShowConnection, v => settings.ShowConnection = v, "MenuBar");
+            Switch("ShowSound", settings.ShowSound, v => settings.ShowSound = v, "MenuBar");
+            Switch("ShowControlsIcon", settings.ShowControlsIcon, v => settings.ShowControlsIcon = v, "MenuBar");
+            Switch("ClockSeconds", settings.ClockSeconds, v => settings.ClockSeconds = v, "MenuBar");
+            Switch("TwelveHourClock", settings.TwelveHourClock, v => settings.TwelveHourClock = v, "MenuBar");
+            Switch("ShowRemaining", settings.ShowRemaining, v => settings.ShowRemaining = v);
+            Switch("AdaptiveMusic", settings.AdaptiveMusic, v => settings.AdaptiveMusic = v);
             Switch("HideFullscreen", settings.HideFullscreen, v => settings.HideFullscreen = v);
             Switch("SlimIdle", settings.SlimIdle, v => settings.SlimIdle = v);
             Switch("HoverToOpen", settings.HoverToOpen, v => settings.HoverToOpen = v);
@@ -271,6 +304,24 @@ namespace NotchX
             {
                 View.WindowState = View.WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
             };
+        }
+
+        public void UpdateIndicators(TelemetrySnapshot t, WeatherSnapshot weather, GpuReading device)
+        {
+            Get<TextBlock>("MenuSampleTime").Text = MenuBar.Clock(DateTime.Now, settings);
+            sampleSource = t;
+            if (settings.ShowSound && activePage != null && activePage.Name == "MenuBar") menuSample.SampleSound();
+            menuSample.Update(settings, t, !settings.HiddenTabs.Contains((int)PanelTab.Controls));
+            Get<TextBlock>("ValueCpu").Text = t.CpuPercent.ToString("0") + "%";
+            Get<TextBlock>("ValueMemory").Text = t.RamPercent.ToString("0") + "%";
+            Get<TextBlock>("ValueGpu").Text = !settings.PinGpu ? "NVIDIA" :
+                device.Load.HasValue ? device.Load.Value + "%" : "Unavailable";
+            Get<TextBlock>("ValueGpuTemp").Text = !settings.PinGpuTemp ? "NVIDIA" :
+                device.Temperature.HasValue ? device.Temperature.Value + " °C" : "Unavailable";
+            Get<TextBlock>("ValueWeather").Text = weather.Loaded ? weather.TempC + " °C" :
+                weather.Loading ? "Updating" : "Unavailable";
+            Get<TextBlock>("ValueNetwork").Text = "↓ " + IndicatorStrip.Speed(t.NetDownKbps) +
+                "   ↑ " + IndicatorStrip.Speed(t.NetUpKbps);
         }
 
         public void Activate()
@@ -295,7 +346,7 @@ namespace NotchX
         public void ShowFrom(Point anchor, Rect workArea)
         {
             // Leave the compact notch accessible above the window.
-            double gap = settings.CompactHeight + (settings.Shape == (int)NotchShape.Island ? 21 : 12);
+            double gap = (settings.SlimIdle ? 25 : settings.CompactHeight) + (settings.Shape == (int)NotchShape.Island ? 21 : 12);
             View.MinWidth = Math.Min(View.MinWidth, workArea.Width);
             View.MinHeight = Math.Min(View.MinHeight, workArea.Height);
             View.Width = Math.Max(View.MinWidth, Math.Min(View.Width, workArea.Width - 24));
