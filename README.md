@@ -7,7 +7,7 @@ A desktop notch and floating island for Windows, with media controls, frosted Gl
 
 ## Download
 
-[**Windows setup wizard**](https://github.com/Nawanshu07/NotchX/releases/latest/download/NotchX-Setup.exe) · [Portable ZIP](https://github.com/Nawanshu07/NotchX/releases/latest/download/NotchX-win-x64.zip) · [SHA-256 checksums](https://github.com/Nawanshu07/NotchX/releases/latest/download/SHA256SUMS.txt)
+[**Windows setup wizard**](https://github.com/Nawanshu07/NotchX/releases/latest/download/UnseenN7-Setup.exe) · [Portable ZIP](https://github.com/Nawanshu07/NotchX/releases/latest/download/UnseenN7-win-x64.zip) · [SHA-256 checksums](https://github.com/Nawanshu07/NotchX/releases/latest/download/SHA256SUMS.txt)
 
 Requires Windows 10 version 1809 or later, or Windows 11, on x64 with .NET Framework 4.8. Releases are unsigned.
 

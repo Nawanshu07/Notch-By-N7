@@ -666,7 +666,7 @@
                 </Grid>
               </Viewbox>
               <TextBlock HorizontalAlignment="Center" Margin="0,14,0,5" FontSize="24" FontWeight="SemiBold" Text="UnseenN7"/>
-              <TextBlock HorizontalAlignment="Center" Foreground="#BEBEC5" Text="Version 2.2.0"/>
+              <TextBlock HorizontalAlignment="Center" Foreground="#BEBEC5" Text="Version 2.3.0"/>
               <TextBlock Margin="14,24,14,0" TextAlignment="Center" TextWrapping="Wrap" FontSize="14"
                          Foreground="#EEEEF5" Text="Based on OpenPixel / NotchPixel Deck, originally created by justnightt (https://github.com/JustNightt/OpenPixel)."/>
             </StackPanel>
