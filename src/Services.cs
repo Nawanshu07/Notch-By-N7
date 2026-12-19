@@ -102,29 +102,33 @@ namespace NotchX
             });
         }
 
-        public string GetActiveLine(double positionSec)
+        private const double LyricLead = 0.25;
+
+        public string GetActiveLine(MediaSnapshot media, out double start, out double end)
         {
             var r = current;
-            if (r == null || !r.HasSynced) return "";
-            string best = "";
-            for (int i = 0; i < r.SyncedLines.Count; i++)
-            {
-                if (r.SyncedLines[i].TimestampSec <= positionSec + 0.25)
-                    best = r.SyncedLines[i].Text;
-                else
-                    break;
-            }
-            return best;
+            int index = ActiveIndex(r, media.Position.TotalSeconds);
+            start = end = 0;
+            if (index < 0) return "";
+            start = r.SyncedLines[index].TimestampSec - LyricLead;
+            end = index + 1 < r.SyncedLines.Count
+                ? r.SyncedLines[index + 1].TimestampSec - LyricLead
+                : media.Duration.TotalSeconds;
+            return r.SyncedLines[index].Text;
         }
 
         public int GetActiveIndex(double positionSec)
         {
-            var r = current;
+            return ActiveIndex(current, positionSec);
+        }
+
+        private static int ActiveIndex(LyricsResult r, double positionSec)
+        {
             if (r == null || !r.HasSynced) return -1;
             int idx = -1;
             for (int i = 0; i < r.SyncedLines.Count; i++)
             {
-                if (r.SyncedLines[i].TimestampSec <= positionSec + 0.25) idx = i;
+                if (r.SyncedLines[i].TimestampSec <= positionSec + LyricLead) idx = i;
                 else break;
             }
             return idx;
@@ -556,16 +560,10 @@ namespace NotchX
             try
             {
                 long recv = 0, sent = 0;
-                snapshot.WifiConnected = snapshot.WiredConnected = false;
                 foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
                 {
                     if (ni.OperationalStatus != OperationalStatus.Up) continue;
                     if (ni.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
-                    if (ni.NetworkInterfaceType == NetworkInterfaceType.Wireless80211)
-                        snapshot.WifiConnected = true;
-                    else if (ni.NetworkInterfaceType == NetworkInterfaceType.Ethernet ||
-                             ni.NetworkInterfaceType == NetworkInterfaceType.GigabitEthernet)
-                        snapshot.WiredConnected = true;
                     var stats = ni.GetIPStatistics();
                     recv += stats.BytesReceived;
                     sent += stats.BytesSent;

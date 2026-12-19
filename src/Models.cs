@@ -166,9 +166,6 @@ namespace NotchX
         public bool AlbumBackdrop { get; set; }
         public bool ShowSyncedLyrics { get; set; }
         public bool CompactLyrics { get; set; }
-        public bool ShowConnection { get; set; }
-        public bool ShowSound { get; set; }
-        public bool ShowControlsIcon { get; set; }
         public bool ClockSeconds { get; set; }
         public bool TwelveHourClock { get; set; }
         public bool ShowRemaining { get; set; }
@@ -210,7 +207,6 @@ namespace NotchX
             AlbumBackdrop = true;
             ShowSyncedLyrics = true;
             CompactLyrics = true;
-            ShowConnection = ShowSound = ShowControlsIcon = true;
             ShowRemaining = true;
             AdaptiveMusic = true;
             SlimIdle = false;
@@ -341,8 +337,6 @@ namespace NotchX
 
     public sealed class TelemetrySnapshot
     {
-        public bool WifiConnected { get; set; }
-        public bool WiredConnected { get; set; }
         public float CpuPercent { get; set; }
         public float RamPercent { get; set; }
         public float RamUsedGb { get; set; }

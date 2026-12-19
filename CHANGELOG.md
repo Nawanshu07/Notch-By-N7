@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.4.0
+
+- Added a wider music display with synchronized, scrolling lyrics and smoother lyric transitions.
+- Improved section switching with a consistent expanded size and removed the added status icons.
+- Updated the displayed app name to notch UnseenN7.
+
 ## 2.2.0
 
 - Added a per-user Windows installer with a Start menu entry, optional desktop shortcut and uninstaller. A portable ZIP remains available.

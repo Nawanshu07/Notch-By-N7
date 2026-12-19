@@ -7,7 +7,7 @@ using System.Windows.Markup;
 
 [assembly: AssemblyTitle("notch UnseenN7")]
 [assembly: AssemblyProduct("notch UnseenN7")]
-[assembly: AssemblyVersion("2.3.0.0")]
+[assembly: AssemblyVersion("2.4.0.0")]
 
 namespace NotchX
 {

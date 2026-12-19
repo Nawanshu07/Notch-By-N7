@@ -174,7 +174,6 @@ namespace NotchX
         public readonly SpringValue HoverProgress;
         public readonly SpringValue HideProgress;
         public readonly SpringValue ToastProgress;
-        public readonly SpringValue TabFade;
         public readonly SpringValue ContentScale;
 
         public bool IsShapeSettled
@@ -194,7 +193,6 @@ namespace NotchX
             HoverProgress = new SpringValue(0.0, 0.36, 0.86, 0.001);
             HideProgress = new SpringValue(0.0, 0.38, 0.92, 0.0008);
             ToastProgress = new SpringValue(0.0, 0.40, 0.84, 0.001);
-            TabFade = new SpringValue(1.0, 0.28, 0.94, 0.002);
             ContentScale = new SpringValue(1.0, 0.30, 0.94, 0.001);
             wallClock.Start();
         }
@@ -265,7 +263,6 @@ namespace NotchX
             anyActive |= HoverProgress.Step(dt);
             anyActive |= HideProgress.Step(dt);
             anyActive |= ToastProgress.Step(dt);
-            anyActive |= TabFade.Step(dt);
             anyActive |= ContentScale.Step(dt);
 
             double nowSec = wallClock.Elapsed.TotalSeconds;

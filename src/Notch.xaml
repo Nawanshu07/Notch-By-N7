@@ -318,7 +318,6 @@
             <StackPanel x:Name="Indicators" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center"
                         Margin="0,0,12,0" Visibility="Collapsed"/>
             <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
-              <StackPanel x:Name="MenuIcons" Orientation="Horizontal" VerticalAlignment="Stretch" Background="Transparent"/>
               <TextBlock x:Name="RestDetail" FontSize="11.5" FontWeight="Medium" Foreground="{DynamicResource ThemeText}" VerticalAlignment="Center"/>
               <Grid x:Name="BatteryGlyph" Width="22" Height="11" Margin="5,0,0,0" VerticalAlignment="Center">
                 <Border Width="20" HorizontalAlignment="Left" CornerRadius="3" BorderThickness="1" BorderBrush="{DynamicResource ThemeMuted}"/>
@@ -352,26 +351,34 @@
                           VerticalAlignment="Center" Fill="{DynamicResource ThemeText}" Data="M8,2 H15 V6 H10 V13 A4,4 0 1 1 8,9.6 Z"/>
                   </Grid>
                 </Viewbox>
-                <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                  <Grid x:Name="TitleViewport" ClipToBounds="True" TextOptions.TextHintingMode="Animated" Margin="-3,0,-3,0">
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="6,0,0,0"
-                                UseLayoutRounding="False" SnapsToDevicePixels="False">
-                      <StackPanel.RenderTransform><TranslateTransform x:Name="TitleScroll"/></StackPanel.RenderTransform>
-                      <StackPanel.Resources>
-                        <Style TargetType="TextBlock">
-                          <Setter Property="Foreground" Value="{DynamicResource ThemeText}"/>
-                          <Setter Property="FontWeight" Value="SemiBold"/>
-                          <Setter Property="FontSize" Value="12.5"/>
-                          <Setter Property="TextWrapping" Value="NoWrap"/>
-                        </Style>
-                      </StackPanel.Resources>
-                      <TextBlock x:Name="CompactStatusText"/>
-                      <TextBlock x:Name="TitleRepeat" Visibility="Collapsed" Margin="32,0,0,0"/>
-                    </StackPanel>
-                  </Grid>
-                  <TextBlock x:Name="TrackArtist" FontSize="10.5" Foreground="{DynamicResource ThemeMuted}"
-                             TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
-                </StackPanel>
+                <Grid Grid.Column="1" x:Name="PlaybackTextHost" ClipToBounds="True">
+                  <StackPanel x:Name="PlaybackText" VerticalAlignment="Center">
+                    <Grid x:Name="TitleViewport" ClipToBounds="True" TextOptions.TextHintingMode="Animated" Margin="-3,0,-3,0">
+                      <!-- Measure the moving strip at full width. Only the viewport should clip it. -->
+                      <StackPanel Orientation="Horizontal">
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="6,0,0,0"
+                                    UseLayoutRounding="False" SnapsToDevicePixels="False">
+                          <StackPanel.RenderTransform><TranslateTransform x:Name="TitleScroll"/></StackPanel.RenderTransform>
+                          <StackPanel.Resources>
+                            <Style TargetType="TextBlock">
+                              <Setter Property="Foreground" Value="{DynamicResource ThemeText}"/>
+                              <Setter Property="FontWeight" Value="SemiBold"/>
+                              <Setter Property="FontSize" Value="12.5"/>
+                              <Setter Property="TextWrapping" Value="NoWrap"/>
+                            </Style>
+                          </StackPanel.Resources>
+                          <TextBlock x:Name="CompactStatusText"/>
+                          <TextBlock x:Name="TitleRepeat" Visibility="Collapsed" Margin="32,0,0,0"/>
+                        </StackPanel>
+                      </StackPanel>
+                    </Grid>
+                    <TextBlock x:Name="TrackArtist" FontSize="10.5" Foreground="{DynamicResource ThemeMuted}"
+                               TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
+                  </StackPanel>
+                  <Canvas IsHitTestVisible="False">
+                    <Image x:Name="PreviousPlaybackText" Opacity="0" Stretch="Fill"/>
+                  </Canvas>
+                </Grid>
                 <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="10,0,0,0">
                   <Canvas x:Name="VisualizerCanvas" Width="18" Height="14" HorizontalAlignment="Center"/>
                   <TextBlock x:Name="TrackRemaining" FontSize="10" Margin="0,2,0,0" HorizontalAlignment="Center"
@@ -533,13 +540,18 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                   </Grid.ColumnDefinitions>
-                  <StackPanel VerticalAlignment="Center">
-                    <TextBlock x:Name="LyricCurrentLine" Text=""
-                               Foreground="{DynamicResource ThemeText}" FontSize="12" FontWeight="SemiBold"
-                               TextTrimming="CharacterEllipsis"/>
-                    <TextBlock x:Name="LyricNextLine" Text="" Foreground="{DynamicResource ThemeMuted}"
-                               FontSize="10.5" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
-                  </StackPanel>
+                  <Grid x:Name="ExpandedLyricsHost" ClipToBounds="True">
+                    <StackPanel x:Name="ExpandedLyricsText" VerticalAlignment="Center">
+                      <TextBlock x:Name="LyricCurrentLine" Text=""
+                                 Foreground="{DynamicResource ThemeText}" FontSize="12" FontWeight="SemiBold"
+                                 TextTrimming="CharacterEllipsis"/>
+                      <TextBlock x:Name="LyricNextLine" Text="" Foreground="{DynamicResource ThemeMuted}"
+                                 FontSize="10.5" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
+                    </StackPanel>
+                    <Canvas IsHitTestVisible="False">
+                      <Image x:Name="PreviousLyricsText" Opacity="0" Stretch="Fill"/>
+                    </Canvas>
+                  </Grid>
                   <Button x:Name="ToggleFullLyricsBtn" Grid.Column="1" Style="{StaticResource GhostBtn}" Padding="7,3"
                           ToolTip="Toggle expanded synced lyrics view" AutomationProperties.Name="Toggle expanded lyrics">
                     <TextBlock x:Name="LyricsToggleLabel" Text="Lyrics" FontSize="10.5" Foreground="{DynamicResource ThemeAccent}"/>

@@ -21,8 +21,6 @@ namespace NotchX
         private readonly DispatcherTimer save = new DispatcherTimer();
 
         private readonly Border surface;
-        private readonly MenuBar menuSample;
-        private TelemetrySnapshot sampleSource = new TelemetrySnapshot { WifiConnected = true };
         private readonly ScaleTransform zoom = new ScaleTransform();
         private int transitionId;
         private bool dismissing;
@@ -47,7 +45,6 @@ namespace NotchX
             expanded.Value = settings.ExpandedSizePercent;
             UpdateLabels();
 
-            menuSample = new MenuBar(Get<StackPanel>("MenuSampleIcons"));
             Configure();
             AttachFeedback(surface);
             Preview();
@@ -115,11 +112,6 @@ namespace NotchX
         {
             Get<TextBlock>("MenuSampleTime").Text = MenuBar.Clock(DateTime.Now, settings);
             Get<TextBlock>("MenuSampleDate").Text = DateTime.Now.ToString("ddd, d MMM", System.Globalization.CultureInfo.InvariantCulture);
-            bool controls = !settings.HiddenTabs.Contains((int)PanelTab.Controls);
-            if (settings.ShowSound && activePage != null && activePage.Name == "MenuBar") menuSample.SampleSound();
-            menuSample.Update(settings, sampleSource, controls);
-            Get<CheckBox>("ShowControlsIcon").IsEnabled = controls;
-            Get<CheckBox>("ShowControlsIcon").Content = controls ? "Controls shortcut" : "Enable Controls in Tabs to use this shortcut";
             bool stats = settings.RestingMode == (int)RestingMode.Telemetry;
             foreach (string name in new[] { "PinCpu", "PinMemory" })
             {
@@ -276,9 +268,6 @@ namespace NotchX
             Switch("PinGpuTemp", settings.PinGpuTemp, v => settings.PinGpuTemp = v, "Indicators");
             Switch("PinNetwork", settings.PinNetwork, v => settings.PinNetwork = v, "Indicators");
             Switch("PinWeather", settings.PinWeather, v => settings.PinWeather = v, "Indicators");
-            Switch("ShowConnection", settings.ShowConnection, v => settings.ShowConnection = v, "MenuBar");
-            Switch("ShowSound", settings.ShowSound, v => settings.ShowSound = v, "MenuBar");
-            Switch("ShowControlsIcon", settings.ShowControlsIcon, v => settings.ShowControlsIcon = v, "MenuBar");
             Switch("ClockSeconds", settings.ClockSeconds, v => settings.ClockSeconds = v, "MenuBar");
             Switch("TwelveHourClock", settings.TwelveHourClock, v => settings.TwelveHourClock = v, "MenuBar");
             Switch("ShowRemaining", settings.ShowRemaining, v => settings.ShowRemaining = v);
@@ -309,9 +298,6 @@ namespace NotchX
         public void UpdateIndicators(TelemetrySnapshot t, WeatherSnapshot weather, GpuReading device)
         {
             Get<TextBlock>("MenuSampleTime").Text = MenuBar.Clock(DateTime.Now, settings);
-            sampleSource = t;
-            if (settings.ShowSound && activePage != null && activePage.Name == "MenuBar") menuSample.SampleSound();
-            menuSample.Update(settings, t, !settings.HiddenTabs.Contains((int)PanelTab.Controls));
             Get<TextBlock>("ValueCpu").Text = t.CpuPercent.ToString("0") + "%";
             Get<TextBlock>("ValueMemory").Text = t.RamPercent.ToString("0") + "%";
             Get<TextBlock>("ValueGpu").Text = !settings.PinGpu ? "NVIDIA" :

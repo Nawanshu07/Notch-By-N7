@@ -52,12 +52,9 @@ namespace NotchX
         private readonly System.Drawing.Icon appIcon;
 
         private readonly SpringAnimator animator;
-        private readonly TranslateTransform incomingSlide = new TranslateTransform();
-        private readonly TranslateTransform outgoingSlide = new TranslateTransform();
-        private FrameworkElement outgoingPanel;
-        private readonly TranslateTransform tabsOffset = new TranslateTransform();
-        private readonly TranslateTransform actionsOffset = new TranslateTransform();
-        private double slideDirection, outgoingOpacity, headerOffset, outgoingStart;
+        private static readonly Size ExpandedSize = new Size(648, 290);
+        private bool clipboardDirty;
+        private DateTime lastAiScan = DateTime.MinValue;
         private SettingsWindow settingsWindow;
         private SolidColorBrush visualizerBrush;
         private bool backdropCapturePending, audioSamplePending, disposed;
@@ -78,15 +75,18 @@ namespace NotchX
         private readonly Viewbox compactArtWrap;
         private readonly Border compactArt, toastBarBg, toastBarFill;
         private readonly TextBlock compactStatusText, toastLabel, playingDate;
-        private readonly Grid nowPlaying, titleViewport;
+        private readonly Grid nowPlaying, titleViewport, playbackTextHost;
+        private readonly StackPanel playbackText;
+        private readonly Image previousPlaybackText;
         private readonly IndicatorStrip indicators;
-        private readonly MenuBar menuBar;
-        private readonly StackPanel menuIcons, clockArea;
+        private readonly StackPanel clockArea;
         private double compactWidth, songTextWidth;
         private string measuredSong;
         private DateTime nextWeatherRefresh;
         private readonly TextBlock titleRepeat, trackArtist, trackRemaining;
         private readonly TranslateTransform titleScroll;
+        private bool showingLyric;
+        private double lyricStart, lyricEnd;
         private double scrollSeconds, measuredViewport, measuredTitle;
         private readonly Ellipse trackProgress;
         private readonly TranslateTransform trackSlide;
@@ -107,6 +107,9 @@ namespace NotchX
 
         // Media tab
         private readonly Border mediaArt, lyricsBar;
+        private readonly Grid expandedLyricsHost;
+        private readonly StackPanel expandedLyricsText;
+        private readonly Image previousLyricsText;
         private readonly Grid timeline, discFallback;
         private readonly StackPanel transport;
         private readonly TextBlock mediaSourceBadge, mediaTrack, mediaArtist;
@@ -222,10 +225,7 @@ namespace NotchX
             compactBtn = Find<Button>("CompactBtn");
             compactLayer = Find<Grid>("CompactLayer");
             indicators = new IndicatorStrip(Find<StackPanel>("Indicators"));
-            menuIcons = Find<StackPanel>("MenuIcons");
             clockArea = Find<StackPanel>("ClockArea");
-            menuBar = new MenuBar(menuIcons);
-            if (settings.ShowSound) menuBar.SampleSound();
             indicators.SampleGpu(settings);
             expandedLayer = Find<Grid>("ExpandedLayer");
             moduleHost = Find<Grid>("ModuleHost");
@@ -255,6 +255,9 @@ namespace NotchX
             compactStatusText = Find<TextBlock>("CompactStatusText");
             nowPlaying = Find<Grid>("NowPlaying");
             titleViewport = Find<Grid>("TitleViewport");
+            playbackTextHost = Find<Grid>("PlaybackTextHost");
+            playbackText = Find<StackPanel>("PlaybackText");
+            previousPlaybackText = Find<Image>("PreviousPlaybackText");
             titleScroll = Find<TranslateTransform>("TitleScroll");
             titleRepeat = Find<TextBlock>("TitleRepeat");
             trackArtist = Find<TextBlock>("TrackArtist");
@@ -300,6 +303,9 @@ namespace NotchX
             transport = Find<StackPanel>("Transport");
             mediaArt = Find<Border>("MediaArt");
             lyricsBar = Find<Border>("LyricsBar");
+            expandedLyricsHost = Find<Grid>("ExpandedLyricsHost");
+            expandedLyricsText = Find<StackPanel>("ExpandedLyricsText");
+            previousLyricsText = Find<Image>("PreviousLyricsText");
             mediaSourceBadge = Find<TextBlock>("MediaSourceBadge");
             mediaTrack = Find<TextBlock>("MediaTrack");
             mediaArtist = Find<TextBlock>("MediaArtist");
@@ -403,8 +409,6 @@ namespace NotchX
 
             appIcon = System.Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location);
             SetupTray();
-            tabStrip.RenderTransform = tabsOffset;
-            Find<StackPanel>("HeaderActions").RenderTransform = actionsOffset;
             ButtonMotion.AttachTree(expandedLayer, GetMotionScale);
             BuildTabStrip();
             BuildClipFilterBar();
@@ -412,6 +416,7 @@ namespace NotchX
             WireEvents();
             ApplyTheme(false);
             ApplyShapeModeVisuals();
+            UpdateExpandedLayout();
             SelectTab(PanelTab.Media, false);
             UpdateFocusUI();
             UpdateControlsUI();
@@ -427,6 +432,7 @@ namespace NotchX
             weather.Refresh(settings.WeatherCity, false, OnWeatherUpdated);
             media.Refresh();
             telemetry.Sample();
+            UpdateTelemetryUI();
 
             UpdateCompactTicker();
             // Render initial shell immediately before first animation frame
@@ -453,7 +459,7 @@ namespace NotchX
 
         private double GetCompactWidth()
         {
-            return expanded ? GetExpandedSize(activeTab).Width : CompactBodyWidth() + (hovered ? 22 : 0);
+            return expanded ? ExpandedSize.Width * ExpandedContentScale() : CompactBodyWidth() + (hovered ? 22 : 0);
         }
 
         private double CompactBodyHeight()
@@ -470,11 +476,11 @@ namespace NotchX
                 measuredSong = key;
                 var title = new FormattedText(m.Title ?? "", CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
                     new Typeface(compactStatusText.FontFamily, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal),
-                    13.5, Brushes.White, VisualTreeHelper.GetDpi(compactStatusText).PixelsPerDip);
+                    14, Brushes.White, VisualTreeHelper.GetDpi(compactStatusText).PixelsPerDip);
                 var artist = new FormattedText(m.Artist ?? "", CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
                     new Typeface(trackArtist.FontFamily, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal),
                     11.5, Brushes.White, VisualTreeHelper.GetDpi(trackArtist).PixelsPerDip);
-                songTextWidth = Math.Min(308, Math.Max(136, Math.Ceiling(Math.Max(title.Width, artist.Width)) + 12));
+                songTextWidth = Math.Min(336, Math.Max(196, Math.Ceiling(Math.Max(title.Width, artist.Width)) + 12));
             }
             return songTextWidth;
         }
@@ -488,7 +494,7 @@ namespace NotchX
                 // Keep a single readable row even on narrow presets. Only the length springs out.
                 double required = 358 + metrics;
                 if (settings.AdaptiveMusic)
-                    required = Math.Max(width + 36, 324 + metrics + MusicTextWidth(m));
+                    required = Math.Max(width + 200, 384 + metrics + MusicTextWidth(m));
                 width = Math.Max(width, Math.Min(704, Math.Ceiling(required / 8) * 8));
             }
             if (compactWidth == width) return;
@@ -498,41 +504,14 @@ namespace NotchX
 
         private double GetCompactHeight()
         {
-            if (expanded) return GetExpandedSize(activeTab).Height;
+            if (expanded) return ExpandedSize.Height * ExpandedContentScale();
             return CompactBodyHeight();
         }
 
-        private Size GetExpandedSize(PanelTab tab)
+        private double ExpandedContentScale()
         {
-            Size size = GetBaseExpandedSize(tab);
-            double scale = ExpandedContentScale(tab);
-            return new Size(size.Width * scale, size.Height * scale);
-        }
-
-        private double ExpandedContentScale(PanelTab tab)
-        {
-            Size size = GetBaseExpandedSize(tab);
             return Math.Min(settings.ExpandedSizePercent / 100.0,
-                Math.Min((HostWidth - 40) / size.Width, (HostHeight - 48) / size.Height));
-        }
-
-        private Size GetBaseExpandedSize(PanelTab tab)
-        {
-            switch (tab)
-            {
-                case PanelTab.Media:
-                    return new Size(518, 154 + (timeline.Visibility == Visibility.Visible ? 26 : 0)
-                        + (lyricsBar.Visibility == Visibility.Visible ? (fullLyricsExpanded ? 78 : 46) : 0));
-                case PanelTab.Widgets: return new Size(578, 266);
-                case PanelTab.Shelf: return new Size(554, 266);
-                case PanelTab.Clipboard: return new Size(564, 282);
-                case PanelTab.Controls: return new Size(534, 252);
-                case PanelTab.Terminal: return new Size(676, 330);
-                case PanelTab.GitHub: return new Size(648, 276);
-                case PanelTab.AI: return new Size(590, 290);
-                case PanelTab.Settings: return new Size(598, 326);
-                default: return new Size(518, 222);
-            }
+                Math.Min((HostWidth - 40) / ExpandedSize.Width, (HostHeight - 48) / ExpandedSize.Height));
         }
 
         private static bool PointerOver(FrameworkElement area)
@@ -546,7 +525,6 @@ namespace NotchX
 
         private PanelTab CompactDestination()
         {
-            if (PointerOver(menuIcons) && tabButtons.ContainsKey(PanelTab.Controls)) return PanelTab.Controls;
             if (PointerOver(clockArea) && tabButtons.ContainsKey(PanelTab.Widgets)) return PanelTab.Widgets;
             if (PointerOver(nowPlaying)) return PanelTab.Media;
             return activeTab;
@@ -1113,36 +1091,25 @@ namespace NotchX
                 : "M0,0 L18,0 L15,9 L3,9 Z");
         }
 
-        private void SelectTab(PanelTab tab, bool animateResize)
+        private void SelectTab(PanelTab tab, bool animate)
         {
             if (tab == PanelTab.Settings) { ShowSettingsWindow(); return; }
-            if (animateResize && expanded && activeTab == tab) return;
-            if (activeTab != tab && tabControls[activeTab].IsKeyboardFocusWithin) window.Focus();
+            if (animate && expanded && activeTab == tab) return;
+            var previousTab = activeTab;
+            var previous = tabControls[previousTab];
+            if (activeTab != tab && previous.IsKeyboardFocusWithin) window.Focus();
             if (tab != PanelTab.Media) CancelSeek();
-            var previous = tabControls[activeTab];
-            bool transition = animateResize && expanded && activeTab != tab && SystemParameters.ClientAreaAnimation;
-            var oldSize = new Size(expandedLayer.Width, expandedLayer.Height);
-            double previousOffset = tabsOffset.X;
-            double previousSlide = incomingSlide.X;
-            slideDirection = (int)tab > (int)activeTab ? 1 : -1;
-            FinishTabTransition();
-            if (transition)
-            {
-                outgoingPanel = previous;
-                outgoingOpacity = previous.Opacity;
-                outgoingStart = previousSlide;
-                previous.RenderTransform = outgoingSlide;
-                previous.IsHitTestVisible = false;
-            }
+            bool transition = animate && expanded && activeTab != tab && SystemParameters.ClientAreaAnimation;
             activeTab = tab;
             var current = tabControls[tab];
             foreach (var panel in tabControls.Values)
-                panel.Visibility = panel == current || panel == outgoingPanel ? Visibility.Visible : Visibility.Collapsed;
-            current.IsHitTestVisible = true;
-            current.RenderTransform = incomingSlide;
-            current.Opacity = 1;
+            {
+                if (!transition || panel == previous || panel == current)
+                    SetPanelVisible(panel, panel == current, transition);
+            }
             foreach (var kv in tabButtons)
             {
+                if (transition && kv.Key != previousTab && kv.Key != tab) continue;
                 bool active = kv.Key == tab;
                 var icon = (Path)kv.Value.Content;
                 bool filled = kv.Key == PanelTab.GitHub || kv.Key == PanelTab.Settings;
@@ -1154,67 +1121,45 @@ namespace NotchX
 
             if (tab == PanelTab.Media) { UpdateMediaUI(); RenderMediaProgress(); }
             else if (tab == PanelTab.Widgets) { UpdateFocusUI(); OnWeatherUpdated(); UpdateTelemetryUI(); }
-            else if (tab == PanelTab.Shelf) { RefreshShelfUI(); }
-            else if (tab == PanelTab.Clipboard) { RefreshClipboardUI(); }
+            else if (tab == PanelTab.Clipboard && clipboardDirty) { RefreshClipboardUI(); }
             else if (tab == PanelTab.Controls) { UpdateControlsUI(); }
             else if (tab == PanelTab.GitHub) { OnGitHubUpdated(); }
             else if (tab == PanelTab.AI) { RefreshAiTools(); }
-
-            UpdateExpandedLayout();
-
-            if (transition)
-            {
-                // Preserve the outgoing layout while the shell resizes around the new tab.
-                double inset = (expandedLayer.Width - oldSize.Width) / 2;
-                headerOffset = previousOffset - inset;
-                previous.Margin = new Thickness(inset, 0, inset, expandedLayer.Height - oldSize.Height);
-                animator.TabFade.Snap(0);
-                animator.TabFade.EaseTo(1, 0.32 * GetMotionScale());
-                RenderTabTransition();
-            }
-            if (animateResize && expanded) UpdateTargetGeometry();
         }
 
-        private void FinishTabTransition()
+        private void SetPanelVisible(FrameworkElement panel, bool visible, bool animate)
         {
-            if (outgoingPanel != null)
+            // Hidden panels keep their layout. A rapid reversal starts at the current animated opacity.
+            double from = panel.Visibility == Visibility.Visible ? panel.Opacity : 0;
+            double to = visible ? 1 : 0;
+            panel.IsHitTestVisible = visible;
+            panel.Opacity = to;
+            if (!animate || Math.Abs(from - to) < 0.001)
             {
-                outgoingPanel.Visibility = Visibility.Collapsed;
-                outgoingPanel.Margin = new Thickness();
-                outgoingPanel.RenderTransform = Transform.Identity;
-                outgoingPanel.IsHitTestVisible = true;
-                outgoingPanel.Opacity = 1;
-                outgoingPanel = null;
-            }
-            tabsOffset.X = actionsOffset.X = incomingSlide.X = outgoingSlide.X = 0;
-            animator.TabFade.Snap(1);
-        }
-
-        private void RenderTabTransition()
-        {
-            if (outgoingPanel == null) return;
-            double t = Math.Max(0, Math.Min(1, animator.TabFade.Value));
-            var current = tabControls[activeTab];
-            if (t >= 0.998 || !SystemParameters.ClientAreaAnimation)
-            {
-                current.Opacity = 1;
-                FinishTabTransition();
+                panel.BeginAnimation(UIElement.OpacityProperty, null);
+                panel.Visibility = visible ? Visibility.Visible : Visibility.Hidden;
                 return;
             }
-            // Keep the toolbar anchored to the animated edges, including interrupted resizes.
-            tabsOffset.X = headerOffset * (1 - t);
-            actionsOffset.X = -tabsOffset.X;
-            current.Opacity = t;
-            incomingSlide.X = slideDirection * 14 * (1 - t);
-            outgoingSlide.X = outgoingStart * (1 - t) - slideDirection * 9 * t;
-            outgoingPanel.Opacity = outgoingOpacity * (1 - t) * (1 - t);
+            panel.Visibility = Visibility.Visible;
+            var fade = new DoubleAnimation(from, to, TimeSpan.FromMilliseconds(175 * GetMotionScale()))
+            {
+                EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
+                FillBehavior = FillBehavior.Stop
+            };
+            if (!visible)
+            {
+                fade.Completed += delegate
+                {
+                    if (!panel.IsHitTestVisible) panel.Visibility = Visibility.Hidden;
+                };
+            }
+            panel.BeginAnimation(UIElement.OpacityProperty, fade);
         }
 
         private void UpdateExpandedLayout()
         {
-            Size targetExp = GetBaseExpandedSize(activeTab);
-            expandedLayer.Width = Math.Max(120.0, targetExp.Width - 40.0);
-            expandedLayer.Height = Math.Max(80.0, targetExp.Height - 24.0);
+            expandedLayer.Width = ExpandedSize.Width - 40;
+            expandedLayer.Height = ExpandedSize.Height - 24;
             expandedTranslate.X = (HostWidth - expandedLayer.Width) * 0.5;
         }
 
@@ -1227,7 +1172,6 @@ namespace NotchX
                 case "Theme": ApplyTheme(true); UpdateCompactTicker(); break;
                 case "SlimIdle": UpdateTargetGeometry(); UpdateCompactTicker(); break;
                 case "MenuBar":
-                    if (settings.ShowSound) menuBar.SampleSound();
                     UpdateCompactTicker();
                     break;
                 case "Indicators":
@@ -1303,6 +1247,7 @@ namespace NotchX
             if (settings.HideFullscreen && Native.IsMaximizedOrFullscreenForeground(handle, Native.GetTargetScreen(settings.MonitorIndex))) return;
             if (tab.HasValue) SelectTab(tab.Value, false);
             else if (activeTab == PanelTab.Media) UpdateMediaUI();
+            else if (activeTab == PanelTab.Clipboard && clipboardDirty) RefreshClipboardUI();
             if (!window.IsVisible) window.Show();
             pillHost.Visibility = Visibility.Visible;
             if (autoHidden) Native.SetClickThrough(handle, false);
@@ -1361,7 +1306,7 @@ namespace NotchX
             animator.EarFlare.SetTarget(targetFlare, 0.48 * scale, 0.85);
             // With animation disabled SetTarget snaps immediately, so Step sees no delta.
             if (!SystemParameters.ClientAreaAnimation) hasRenderedShell = false;
-            animator.ContentScale.EaseTo(ExpandedContentScale(activeTab), 0.32 * scale);
+            animator.ContentScale.EaseTo(ExpandedContentScale(), 0.32 * scale);
             animator.Wake();
         }
 
@@ -1443,7 +1388,6 @@ namespace NotchX
                 moduleReveal.Y = -Math.Min(12, Math.Max(0, (1 - ep) * 36));
             }
 
-            RenderTabTransition();
             smoothedAudioPeak += (audioPeak - smoothedAudioPeak) * Math.Min(1.0, dt * 11.0);
 
             if (!expanded && !autoHidden && nowPlaying.IsVisible)
@@ -1658,7 +1602,7 @@ namespace NotchX
             else audioPeak = 0;
             bool movingTrack = settings.ProgressStyle == (int)ProgressBarStyle.Wave ||
                 settings.ProgressStyle == (int)ProgressBarStyle.Comet;
-            bool scrolling = !expanded && nowPlaying.IsVisible && titleRepeat.Visibility == Visibility.Visible;
+            bool scrolling = !expanded && nowPlaying.IsVisible && titleViewport.OpacityMask != null;
             animator.SetContinuous(animateMedia && (barsVisible || scrolling || (timelineVisible && movingTrack)));
 
             bool wantsLyrics = settings.ShowSyncedLyrics || settings.RestingMode == (int)RestingMode.Lyrics ||
@@ -1674,7 +1618,6 @@ namespace NotchX
             if (tickCount % 16 == 0)
             {
                 telemetry.Sample();
-                if (settings.ShowSound && !autoHidden) menuBar.SampleSound();
                 if (settingsWindow != null) settingsWindow.UpdateIndicators(telemetry.Current, weather.Current, indicators.Device);
                 if (tickCount % 48 == 0) indicators.SampleGpu(settings);
                 if (settings.PinWeather && DateTime.UtcNow >= nextWeatherRefresh)
@@ -1835,15 +1778,20 @@ namespace NotchX
             bool canScroll = title > viewport - 12 && SystemParameters.ClientAreaAnimation;
             if (animator != null && !animator.Width.IsSettled) return;
             if (viewport != measuredViewport || title != measuredTitle ||
-                canScroll != (titleRepeat.Visibility == Visibility.Visible))
+                canScroll != (titleViewport.OpacityMask != null))
             {
                 ResetTitleScroll();
                 measuredViewport = viewport;
                 measuredTitle = title;
+                if (showingLyric && title <= viewport - 12)
+                    titleScroll.X = (viewport - title) / 2 - 6;
                 if (canScroll)
                 {
-                    titleRepeat.Text = compactStatusText.Text;
-                    titleRepeat.Visibility = Visibility.Visible;
+                    if (!showingLyric)
+                    {
+                        titleRepeat.Text = compactStatusText.Text;
+                        titleRepeat.Visibility = Visibility.Visible;
+                    }
                     double edge = Math.Min(0.24, 6 / viewport);
                     var fade = new LinearGradientBrush();
                     fade.StartPoint = new Point(0, 0);
@@ -1857,7 +1805,17 @@ namespace NotchX
                     titleViewport.OpacityMask = fade;
                 }
             }
-            if (titleRepeat.Visibility != Visibility.Visible || !media.Current.IsPlaying) return;
+            if (!canScroll) return;
+            if (showingLyric)
+            {
+                // Follow playback through seeks and pauses. Keep the final words visible until the next cue.
+                double span = Math.Max(0.01, Math.Min(8, lyricEnd - lyricStart));
+                double progress = (media.Current.Position.TotalSeconds - lyricStart) / span;
+                double travel = Math.Max(0, Math.Min(1, (progress - 0.10) / 0.74));
+                titleScroll.X = -(title - viewport + 12) * SmoothStep(0, 1, travel);
+                return;
+            }
+            if (!media.Current.IsPlaying) return;
 
             // Ease into a steady reading speed. The second copy lands exactly at the start.
             const double hold = 1.4, ramp = 0.4, speed = 30;
@@ -1872,25 +1830,80 @@ namespace NotchX
             titleScroll.X = -offset;
         }
 
+        private void CrossfadeText(Grid host, StackPanel text, Image previous, bool lineChange)
+        {
+            // Capture only the text column, including the current marquee offset or an interrupted fade.
+            double w = host.ActualWidth, h = host.ActualHeight;
+            if (w < 1 || h < 1) return;
+            var dpi = VisualTreeHelper.GetDpi(host);
+            var frame = new RenderTargetBitmap((int)Math.Ceiling(w * dpi.DpiScaleX),
+                (int)Math.Ceiling(h * dpi.DpiScaleY), dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+            var surface = new DrawingVisual();
+            var bounds = new Rect(0, 0, w, h);
+            using (var context = surface.RenderOpen())
+            {
+                var offset = VisualTreeHelper.GetOffset(host);
+                var brush = new VisualBrush(host)
+                {
+                    ViewboxUnits = BrushMappingMode.Absolute,
+                    Viewbox = new Rect(offset.X, offset.Y, w, h)
+                };
+                context.DrawRectangle(brush, null, bounds);
+            }
+            frame.Render(surface);
+            frame.Freeze();
+            previous.Source = frame;
+            previous.Width = frame.Width;
+            previous.Height = frame.Height;
+
+            // Lyrics share a baseline. Clear the old words early so two lines never compete at full contrast.
+            var duration = TimeSpan.FromMilliseconds((lineChange ? 180 : 280) * GetMotionScale());
+            EasingFunctionBase easeIn = new SineEase { EasingMode = EasingMode.EaseInOut };
+            EasingFunctionBase easeOut = easeIn;
+            if (lineChange)
+            {
+                easeIn = new QuadraticEase { EasingMode = EasingMode.EaseIn };
+                easeOut = new QuadraticEase { EasingMode = EasingMode.EaseOut };
+            }
+            var fadeOut = new DoubleAnimation(1, 0, duration) { EasingFunction = easeOut, FillBehavior = FillBehavior.Stop };
+            fadeOut.Completed += delegate
+            {
+                if (previous.Source == frame) previous.Source = null;
+            };
+            previous.BeginAnimation(UIElement.OpacityProperty, fadeOut);
+            text.BeginAnimation(UIElement.OpacityProperty,
+                new DoubleAnimation(0, 1, duration) { EasingFunction = easeIn, FillBehavior = FillBehavior.Stop });
+        }
+
         private void UpdatePlayingStrip(MediaSnapshot m, double width, string line)
         {
             double height = CompactBodyHeight();
             bool slim = height < 32;
             double gap = width >= 700 ? 7 : width >= 400 ? 15 : 10;
             nowPlaying.Margin = new Thickness(gap, 0, gap, 0);
+            playbackTextHost.Height = height;
             compactArtWrap.Width = compactArtWrap.Height = Math.Min(36, height - 5);
-            compactStatusText.FontSize = titleRepeat.FontSize = slim ? 11 : height >= 40 ? 13.5 : 12.5;
-            trackArtist.FontSize = slim ? 9 : height >= 40 ? 11.5 : 10.5;
-            trackRemaining.FontSize = slim ? 9 : 10;
-            trackRemaining.Margin = new Thickness(0, slim ? 0 : 2, 0, 0);
             bool lyric = !string.IsNullOrWhiteSpace(line);
+            string key = TrackKey(m);
             string title = lyric ? line : m.Title;
             if (string.IsNullOrWhiteSpace(title)) title = m.IsPlaying ? "Playing" : "Paused";
             title = title.Replace('\r', ' ').Replace('\n', ' ').Trim();
+            bool changed = compactStatusText.Text != title || showingLyric != lyric;
+            if (changed && (showingLyric || lyric) && displayedTrack == key && !expanded && !autoHidden &&
+                nowPlaying.IsVisible && SystemParameters.ClientAreaAnimation)
+                CrossfadeText(playbackTextHost, playbackText, previousPlaybackText, showingLyric == lyric);
+            // A synced line has the full height to itself. Reserve room for the artist on fallback.
+            double titleSize = height < 30 ? 11 : height < 34 ? 12.5 : 14;
+            double lyricSize = height < 30 ? 13 : height < 36 ? 15 : 16;
+            compactStatusText.FontSize = titleRepeat.FontSize = lyric ? lyricSize : titleSize;
+            trackArtist.FontSize = height < 30 ? 9 : height < 34 ? 10 : 11.5;
+            trackRemaining.FontSize = height < 30 ? 9 : 10;
+            trackRemaining.Margin = new Thickness(0, slim ? 0 : 2, 0, 0);
             string artist = !lyric && width >= 200 && !string.IsNullOrWhiteSpace(m.Artist) &&
                 title.IndexOf(m.Artist + " - ", StringComparison.OrdinalIgnoreCase) != 0 ? m.Artist.Trim() : "";
-            if (compactStatusText.Text != title)
+            if (changed)
             {
+                showingLyric = lyric;
                 compactStatusText.Text = title;
                 ResetTitleScroll();
             }
@@ -1911,7 +1924,6 @@ namespace NotchX
             }
 
             // Animate once per song, never on timeline refreshes or lyric changes.
-            string key = TrackKey(m);
             if (displayedTrack == key) return;
             displayedTrack = key;
             if (!SystemParameters.ClientAreaAnimation || expanded || autoHidden) return;
@@ -1940,9 +1952,8 @@ namespace NotchX
             bool track = !focus && m.HasSession && (mode == RestingMode.Lyrics || m.IsPlaying);
             var t = telemetry.Current;
             double metrics = indicators.Update(settings, t, weather.Current, track);
-            double icons = menuBar.Update(settings, t, !settings.HiddenTabs.Contains((int)PanelTab.Controls), track && metrics > 180);
             double clockExtra = (settings.ClockSeconds ? 19 : 0) + (settings.TwelveHourClock ? 24 : 0);
-            SizeCompactDisplay(m, track, metrics + icons + clockExtra);
+            SizeCompactDisplay(m, track, metrics + clockExtra);
             indicators.Position(!track && !focus);
             double width = compactWidth;
             double inset = width < 180 ? 11 : width >= 700 ? 14 : 18;
@@ -1962,7 +1973,7 @@ namespace NotchX
                 noteSymbol.Visibility = m.Artwork == null ? Visibility.Visible : Visibility.Collapsed;
                 bool showLine = m.HasTimeline && (mode == RestingMode.Lyrics || (m.IsPlaying && settings.CompactLyrics));
                 string line = showLine && lyrics.Current.TrackKey == TrackKey(m)
-                    ? lyrics.GetActiveLine(m.Position.TotalSeconds) : "";
+                    ? lyrics.GetActiveLine(m, out lyricStart, out lyricEnd) : "";
                 if (!m.IsPlaying || !SystemParameters.ClientAreaAnimation) RenderVisualizer(0);
                 UpdatePlayingStrip(m, width, line);
             }
@@ -1979,8 +1990,11 @@ namespace NotchX
             daySymbol.Visibility = width >= 156 ? Visibility.Visible : Visibility.Collapsed;
             sunSymbol.Visibility = day ? Visibility.Visible : Visibility.Collapsed;
             moonSymbol.Visibility = day ? Visibility.Collapsed : Visibility.Visible;
-            restTime.FontSize = inline && CompactBodyHeight() < 32 ? 11 : 13;
-            playingDate.FontSize = CompactBodyHeight() < 32 ? 9 : 10;
+            double clockHeight = CompactBodyHeight();
+            bool smallClock = inline && clockHeight < 32;
+            bool roomForDate = track && clockHeight >= 30;
+            restTime.FontSize = smallClock ? (roomForDate ? 12 : 11) : 13;
+            playingDate.FontSize = smallClock && !roomForDate ? 9 : 10;
             restTime.Text = MenuBar.Clock(now, settings);
             restDate.Text = "";
             if (focus)
@@ -2077,16 +2091,15 @@ namespace NotchX
             lyricsBar.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
             if (!available) fullLyricsExpanded = false;
             lyricsToggleLabel.Text = fullLyricsExpanded ? "Compact" : "Lyrics";
-            if (activeTab == PanelTab.Media && expandedLayer.Height != GetBaseExpandedSize(activeTab).Height - 24)
-            {
-                UpdateExpandedLayout();
-                if (expanded) UpdateTargetGeometry();
-            }
             if (!available) return;
             if (res != null && res.HasSynced)
             {
                 int idx = lyrics.GetActiveIndex(m.Position.TotalSeconds);
-                lyricCurrentLine.Text = idx < 0 ? "♫" : res.SyncedLines[idx].Text;
+                string current = idx < 0 ? "♫" : res.SyncedLines[idx].Text;
+                if (lyricCurrentLine.Text != current && expanded && activeTab == PanelTab.Media &&
+                    !autoHidden && expandedLyricsHost.IsVisible && SystemParameters.ClientAreaAnimation)
+                    CrossfadeText(expandedLyricsHost, expandedLyricsText, previousLyricsText, true);
+                lyricCurrentLine.Text = current;
                 if (fullLyricsExpanded && idx + 1 < res.SyncedLines.Count)
                 {
                     var nextLines = new StringBuilder();
@@ -2552,6 +2565,7 @@ namespace NotchX
                     });
                     clipboardItems.Insert(0, newItem);
                     while (clipboardItems.Count > 45) clipboardItems.RemoveAt(clipboardItems.Count - 1);
+                    clipboardDirty = true;
                     if (expanded && activeTab == PanelTab.Clipboard) RefreshClipboardUI();
                 }
             }
@@ -2560,6 +2574,7 @@ namespace NotchX
 
         private void RefreshClipboardUI()
         {
+            clipboardDirty = false;
             clipboardList.Children.Clear();
             string q = (clipSearchInput.Text ?? "").Trim().ToLowerInvariant();
             int shown = 0;
@@ -2919,6 +2934,8 @@ namespace NotchX
 
         private void RefreshAiTools()
         {
+            if ((DateTime.UtcNow - lastAiScan).TotalSeconds < 5) return;
+            lastAiScan = DateTime.UtcNow;
             Task.Run(delegate
             {
                 var scanned = aiMonitor.ScanLocalTools();
