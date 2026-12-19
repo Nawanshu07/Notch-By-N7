@@ -1,6 +1,6 @@
 <img src="assets/logo.png" width="96" alt="notch UnseenN7 icon">
 
-# notch UnseenN7
+# Notch UnseenN7
 
 A desktop notch and floating island for Windows, with media controls, frosted Glass and Pure Black surfaces, and bundled Inter typography.
 
