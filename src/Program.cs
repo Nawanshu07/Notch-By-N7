@@ -5,8 +5,8 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Markup;
 
-[assembly: AssemblyTitle("UnseenN7")]
-[assembly: AssemblyProduct("UnseenN7")]
+[assembly: AssemblyTitle("notch UnseenN7")]
+[assembly: AssemblyProduct("notch UnseenN7")]
 [assembly: AssemblyVersion("2.3.0.0")]
 
 namespace NotchX

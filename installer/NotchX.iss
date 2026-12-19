@@ -1,14 +1,14 @@
 #define Version GetVersionNumbersString("..\.build\UnseenN7.exe")
 [Setup]
 AppId=NotchX.Desktop
-AppName=UnseenN7
+AppName=notch UnseenN7
 VersionInfoVersion={#Version}
 AppVersion={#Version}
 AppPublisher=UnseenN7 contributors
 AppSupportURL=https://github.com/Nawanshu07/NotchX/issues
 AppUpdatesURL=https://github.com/Nawanshu07/NotchX/releases
 DefaultDirName={localappdata}\Programs\UnseenN7
-DefaultGroupName=UnseenN7
+DefaultGroupName=notch UnseenN7
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 MinVersion=10.0.17763
@@ -27,8 +27,8 @@ Compression=lzma2
 SolidCompression=yes
 
 [Messages]
-WelcomeLabel1=Welcome to UnseenN7
-WelcomeLabel2=Set up UnseenN7 for your Windows account. Quit any running copy from the system tray before continuing.%n%nBased on OpenPixel / NotchPixel Deck, originally created by justnightt (https://github.com/JustNightt/OpenPixel).
+WelcomeLabel1=Welcome to notch UnseenN7
+WelcomeLabel2=Set up notch UnseenN7 for your Windows account. Quit any running copy from the system tray before continuing.%n%nBased on OpenPixel / NotchPixel Deck, originally created by justnightt (https://github.com/JustNightt/OpenPixel).
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
@@ -40,18 +40,18 @@ Source: "..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"
 Source: "..\assets\fonts\LICENSE.txt"; DestDir: "{app}\assets\fonts"
 
 [Icons]
-Name: "{group}\UnseenN7"; Filename: "{app}\UnseenN7.exe"
-Name: "{userdesktop}\UnseenN7"; Filename: "{app}\UnseenN7.exe"; Tasks: desktopicon
+Name: "{group}\notch UnseenN7"; Filename: "{app}\UnseenN7.exe"
+Name: "{userdesktop}\notch UnseenN7"; Filename: "{app}\UnseenN7.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\UnseenN7.exe"; Description: "Launch UnseenN7"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\UnseenN7.exe"; Description: "Launch notch UnseenN7"; Flags: postinstall nowait skipifsilent
 
 [Code]
 function InitializeSetup(): Boolean;
 begin
   Result := IsDotNetInstalled(net48, 0);
   if not Result then
-    SuppressibleMsgBox('Install .NET Framework 4.8 or newer before installing UnseenN7.', mbError, MB_OK, IDOK);
+    SuppressibleMsgBox('Install .NET Framework 4.8 or newer before installing notch UnseenN7.', mbError, MB_OK, IDOK);
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
@@ -59,7 +59,7 @@ begin
   Result := True;
   if (CurPageID = wpReady) and (not WizardSilent) and CheckForMutexes('Local\NotchX.Desktop.v2') then
   begin
-    MsgBox('Choose Quit UnseenN7 from the system tray, then click Install again.', mbInformation, MB_OK);
+    MsgBox('Choose Quit notch UnseenN7 from the system tray, then click Install again.', mbInformation, MB_OK);
     Result := False;
   end;
 end;

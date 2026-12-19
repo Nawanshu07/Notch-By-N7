@@ -389,7 +389,7 @@ namespace NotchX
                         }
                         catch (Exception ex)
                         {
-                            MessageBox.Show("Conversion failed: " + ex.Message, "UnseenN7", MessageBoxButton.OK, MessageBoxImage.Warning);
+                            MessageBox.Show("Conversion failed: " + ex.Message, "notch UnseenN7", MessageBoxButton.OK, MessageBoxImage.Warning);
                         }
                     };
                     Canvas.SetLeft(chip, cx - 38);

@@ -417,7 +417,7 @@ namespace NotchX
             UpdateControlsUI();
             RefreshAiTools();
             RefreshRemindersUI();
-            AppendTerminalLine("UnseenN7 Shell ready. Type PowerShell or CMD commands below.", false, false);
+            AppendTerminalLine("notch UnseenN7 Shell ready. Type PowerShell or CMD commands below.", false, false);
 
             if (!string.IsNullOrWhiteSpace(settings.GitHubUsername))
             {
@@ -722,7 +722,7 @@ namespace NotchX
                 suppressDeactivateCollapse = true;
                 try
                 {
-                    var dlg = new Forms.OpenFileDialog { Multiselect = true, Title = "Add files to UnseenN7 Shelf" };
+                    var dlg = new Forms.OpenFileDialog { Multiselect = true, Title = "Add files to notch UnseenN7 Shelf" };
                     if (dlg.ShowDialog() == Forms.DialogResult.OK) AddShelfPaths(dlg.FileNames);
                 }
                 finally
@@ -903,8 +903,8 @@ namespace NotchX
         private void SetupTray()
         {
             tray.Icon = appIcon;
-            tray.Text = "UnseenN7 — Dynamic Island & Notch";
-            trayMenu.Items.Add("Open UnseenN7").Click += delegate { Open(activeTab); };
+            tray.Text = "notch UnseenN7 — Dynamic Island & Notch";
+            trayMenu.Items.Add("Open notch UnseenN7").Click += delegate { Open(activeTab); };
             trayMenu.Items.Add("Settings").Click += delegate { ShowSettingsWindow(); };
             trayMenu.Items.Add("Switch Notch / Island").Click += delegate { ToggleNotchIslandMode(); };
             trayMenu.Items.Add("Region Screenshot").Click += delegate
@@ -935,7 +935,7 @@ namespace NotchX
                 }
             };
             trayMenu.Items.Add(new Forms.ToolStripSeparator());
-            trayMenu.Items.Add("Quit UnseenN7").Click += delegate { window.Close(); };
+            trayMenu.Items.Add("Quit notch UnseenN7").Click += delegate { window.Close(); };
             tray.ContextMenuStrip = trayMenu;
             tray.MouseClick += delegate(object s, Forms.MouseEventArgs e)
             {
@@ -1662,7 +1662,7 @@ namespace NotchX
             animator.SetContinuous(animateMedia && (barsVisible || scrolling || (timelineVisible && movingTrack)));
 
             bool wantsLyrics = settings.ShowSyncedLyrics || settings.RestingMode == (int)RestingMode.Lyrics ||
-                (settings.RestingMode == (int)RestingMode.Auto && settings.CompactLyrics);
+                (m.IsPlaying && settings.CompactLyrics);
             if (tickCount % 4 == 0 && wantsLyrics && m.HasSession && !string.IsNullOrWhiteSpace(m.Title))
             {
                 lyrics.EnsureLoaded(m.Title, m.Artist, m.Duration.TotalSeconds, delegate
@@ -1960,7 +1960,7 @@ namespace NotchX
             if (track)
             {
                 noteSymbol.Visibility = m.Artwork == null ? Visibility.Visible : Visibility.Collapsed;
-                bool showLine = m.HasTimeline && (mode == RestingMode.Lyrics || (mode == RestingMode.Auto && settings.CompactLyrics));
+                bool showLine = m.HasTimeline && (mode == RestingMode.Lyrics || (m.IsPlaying && settings.CompactLyrics));
                 string line = showLine && lyrics.Current.TrackKey == TrackKey(m)
                     ? lyrics.GetActiveLine(m.Position.TotalSeconds) : "";
                 if (!m.IsPlaying || !SystemParameters.ClientAreaAnimation) RenderVisualizer(0);
@@ -2010,7 +2010,7 @@ namespace NotchX
             }
             if (inline)
             {
-                playingDate.Text = restDate.Text;
+                playingDate.Text = track ? now.ToString("ddd, d MMM", CultureInfo.InvariantCulture) : restDate.Text;
                 playingDate.Visibility = restDate.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
             }
             batteryGlyph.Visibility = battery ? Visibility.Visible : Visibility.Collapsed;
@@ -2189,7 +2189,7 @@ namespace NotchX
                 message += " · " + settings.BreakMinutes + " min break";
             }
             else focusFinished = true;
-            tray.ShowBalloonTip(4000, "UnseenN7", message, Forms.ToolTipIcon.Info);
+            tray.ShowBalloonTip(4000, "notch UnseenN7", message, Forms.ToolTipIcon.Info);
             if (!expanded) ShowToast(message, -1);
         }
 
@@ -2986,7 +2986,7 @@ namespace NotchX
             bool convertOk = converter && Native.RegisterHotKey(handle, HotkeyRadialId, Native.MOD_ALT | Native.MOD_NOREPEAT, 0x51);
             hotkeysRegistered = toggleOk || convertOk;
             ctrlConvertBtn.ToolTip = convertOk ? "Convert files (Alt+Q)" : "Convert files";
-            compactBtn.ToolTip = toggleOk ? "Click to open UnseenN7 (Alt+N)" : "Click to open UnseenN7";
+            compactBtn.ToolTip = toggleOk ? "Click to open notch UnseenN7 (Alt+N)" : "Click to open notch UnseenN7";
             if (settings.GlobalHotkeyEnabled && !toggleOk) ShowToast("Alt+N is unavailable", -1);
             else if (converter && !convertOk) ShowToast("Alt+Q is unavailable", -1);
         }
