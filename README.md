@@ -1,4 +1,4 @@
-<img src="assets/logo.png" width="96" alt="Notch by N7 icon">
+<img src="assets/notch-logo.png" width="96" alt="Notch by N7 icon">
 
 # Notch by N7
 

@@ -43,7 +43,7 @@ $archive = "$dist\UnseenN7-win-x64.zip"
 $stream = [IO.File]::Create($archive)
 try {
     $zip = [IO.Compression.ZipArchive]::new($stream, 'Create')
-    foreach ($file in '.build/UnseenN7.exe','LICENSE','THIRD_PARTY_NOTICES.md','assets/fonts/LICENSE.txt','README.md','assets/logo.png','docs/appearance.png') {
+    foreach ($file in '.build/UnseenN7.exe','LICENSE','THIRD_PARTY_NOTICES.md','assets/fonts/LICENSE.txt','README.md','assets/logo.png','assets/notch-logo.png','docs/appearance.png') {
         [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, "$root\$file", ($file -replace '^\.build/', ''))
     }
 } finally { if ($zip) { $zip.Dispose() }; $stream.Dispose() }
