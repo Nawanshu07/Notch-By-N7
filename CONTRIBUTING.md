@@ -1,4 +1,4 @@
-# Working on NotchX
+# Working on Notch by N7
 
 Read [LICENSE](LICENSE) before modifying or sharing a build. Keep the original notices in the app, installer and distribution materials.
 

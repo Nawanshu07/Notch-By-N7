@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.4.1
+
+- Renamed the app to Notch by N7 and introduced a new black-and-white logo throughout the app and installer.
+
 ## 2.4.0
 
 - Added a wider music display with synchronized, scrolling lyrics and smoother lyric transitions.

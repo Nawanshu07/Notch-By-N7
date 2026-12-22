@@ -1,21 +1,21 @@
-<img src="assets/logo.png" width="96" alt="notch UnseenN7 icon">
+<img src="assets/logo.png" width="96" alt="Notch by N7 icon">
 
-# Notch UnseenN7
+# Notch by N7
 
 A desktop notch and floating island for Windows, with media controls, frosted Glass and Pure Black surfaces, and bundled Inter typography.
 
 
 ## Download
 
-[**Windows setup wizard**](https://github.com/Nawanshu07/NotchX/releases/latest/download/UnseenN7-Setup.exe) · [Portable ZIP](https://github.com/Nawanshu07/NotchX/releases/latest/download/UnseenN7-win-x64.zip) · [SHA-256 checksums](https://github.com/Nawanshu07/NotchX/releases/latest/download/SHA256SUMS.txt)
+[**Windows setup wizard**](https://github.com/Nawanshu07/Notch-UnseenN7/releases/latest/download/UnseenN7-Setup.exe) · [Portable ZIP](https://github.com/Nawanshu07/Notch-UnseenN7/releases/latest/download/UnseenN7-win-x64.zip) · [SHA-256 checksums](https://github.com/Nawanshu07/Notch-UnseenN7/releases/latest/download/SHA256SUMS.txt)
 
 Requires Windows 10 version 1809 or later, or Windows 11, on x64 with .NET Framework 4.8. Releases are unsigned.
 
-1. If notch UnseenN7 is running, choose **Quit notch UnseenN7** from the system tray.
+1. If Notch by N7 is running, choose **Quit Notch by N7** from the system tray.
 2. Run **UnseenN7-Setup.exe** to install for your Windows account. You can choose a folder and add a desktop shortcut. For portable use, extract the ZIP and run **UnseenN7.exe** instead.
 3. Press **Alt+N** to expand the notch. Open the gear to customize it. Use the tray menu to enable **Start at sign-in**. If moving from a portable copy, enable this again from the installed app.
 
-To uninstall, quit notch UnseenN7 and use Windows **Settings > Apps**. Your preferences and local history are kept.
+To uninstall, quit Notch by N7 and use Windows **Settings > Apps**. Your preferences and local history are kept.
 
 <img src="docs/appearance.png" width="660" alt="Appearance settings with the island preview, material choices and size controls">
 
@@ -38,7 +38,7 @@ To uninstall, quit notch UnseenN7 and use Windows **Settings > Apps**. Your pref
 | File converter | Alt+Q |
 | Switch tabs | Ctrl+Tab or Ctrl+Shift+Tab |
 | Appearance and behavior | Settings gear |
-| Exit | Right-click the notch or tray icon, then Quit notch UnseenN7 |
+| Exit | Right-click the notch or tray icon, then Quit Notch by N7 |
 
 ## Build
 
@@ -61,4 +61,4 @@ Settings, clipboard items, cached lyrics, and other app data live in `%LOCALAPPD
 
 ## License and attribution
 
-notch UnseenN7 is source-available under the [personal use and mandatory attribution license](LICENSE). The Inter font files use the SIL Open Font License 1.1, included in [assets/fonts/LICENSE.txt](assets/fonts/LICENSE.txt). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for attribution.
+Notch by N7 is source-available under the [personal use and mandatory attribution license](LICENSE). The Inter font files use the SIL Open Font License 1.1, included in [assets/fonts/LICENSE.txt](assets/fonts/LICENSE.txt). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for attribution.

@@ -1,4 +1,4 @@
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework" Title="notch UnseenN7 Settings" Width="752" Height="624" MinWidth="684" MinHeight="480" WindowStyle="None" ResizeMode="CanResize" WindowStartupLocation="Manual" AllowsTransparency="True" Background="Transparent" Foreground="#F1F3F5" FontFamily="/UnseenN7;component/assets/fonts/#Inter Text">
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework" Title="Notch by N7 Settings" Width="752" Height="624" MinWidth="684" MinHeight="480" WindowStyle="None" ResizeMode="CanResize" WindowStartupLocation="Manual" AllowsTransparency="True" Background="Transparent" Foreground="#F1F3F5" FontFamily="/UnseenN7;component/assets/fonts/#Inter Text">
   <shell:WindowChrome.WindowChrome>
     <shell:WindowChrome CaptionHeight="54" ResizeBorderThickness="6" CornerRadius="14" GlassFrameThickness="0"/>
   </shell:WindowChrome.WindowChrome>
@@ -146,31 +146,13 @@
           <StackPanel Orientation="Horizontal" Margin="7,22,0,28">
             <Viewbox x:Name="Brand" Width="44" Height="44">
               <Grid Width="128" Height="128">
-                <Border CornerRadius="31" BorderBrush="#29FFFFFF" BorderThickness="2">
-                  <Border.Background>
-                    <LinearGradientBrush StartPoint=".15,0" EndPoint=".85,1">
-                      <GradientStop Color="#369AFF" Offset="0"/>
-                      <GradientStop Color="#1462F1" Offset=".48"/>
-                      <GradientStop Color="#2731BB" Offset="1"/>
-                    </LinearGradientBrush>
-                  </Border.Background>
-                </Border>
-                <Path Fill="White" Data="M25 26H103V40L63 91H40L77 44H25Z"/>
-                <Path Data="M25 55H43V64C43 92 85 92 85 64V55H103V64C103 116 25 116 25 64Z">
-                  <Path.Fill>
-                    <LinearGradientBrush StartPoint="0,1" EndPoint="1,0">
-                      <GradientStop Offset="0" Color="#8FFFF2"/>
-                      <GradientStop Offset=".26" Color="#30E9F0"/>
-                      <GradientStop Offset=".49" Color="#0386C5"/>
-                      <GradientStop Offset=".6" Color="#26DCED"/>
-                      <GradientStop Offset="1" Color="#A2FFF4"/>
-                    </LinearGradientBrush>
-                  </Path.Fill>
-                </Path>
+                <Border CornerRadius="28" Background="#080808"/>
+                <Path Fill="White" Data="M45.5 32.8 L22 86 C31.7 87.8 40.5 91.5 49 97 L64 63 C55 54 48.5 43 45.5 32.8 Z"/>
+                <Path Fill="White" Data="M79 30 C88 35.8 97 39.7 106 41 L82 94 C78.5 81.5 72 71.2 64 63 Z"/>
               </Grid>
             </Viewbox>
             <StackPanel VerticalAlignment="Center" Margin="10,0,0,0">
-              <TextBlock Text="notch UnseenN7" FontWeight="SemiBold" FontSize="16"/>
+              <TextBlock Text="Notch by N7" FontWeight="SemiBold" FontSize="16"/>
               <TextBlock Text="Settings" Foreground="#BCBCC5" Margin="0,2,0,0" FontSize="12"/>
             </StackPanel>
           </StackPanel>
@@ -630,31 +612,13 @@
             <StackPanel x:Name="About" Visibility="Collapsed" Margin="0,65,0,0">
               <Viewbox Width="92" Height="92">
                 <Grid Width="128" Height="128">
-                  <Border CornerRadius="31" BorderBrush="#29FFFFFF" BorderThickness="2">
-                    <Border.Background>
-                      <LinearGradientBrush StartPoint=".15,0" EndPoint=".85,1">
-                        <GradientStop Color="#369AFF" Offset="0"/>
-                        <GradientStop Color="#1462F1" Offset=".48"/>
-                        <GradientStop Color="#2731BB" Offset="1"/>
-                      </LinearGradientBrush>
-                    </Border.Background>
-                  </Border>
-                  <Path Fill="White" Data="M25 26H103V40L63 91H40L77 44H25Z"/>
-                  <Path Data="M25 55H43V64C43 92 85 92 85 64V55H103V64C103 116 25 116 25 64Z">
-                    <Path.Fill>
-                      <LinearGradientBrush StartPoint="0,1" EndPoint="1,0">
-                        <GradientStop Offset="0" Color="#8FFFF2"/>
-                        <GradientStop Offset=".26" Color="#30E9F0"/>
-                        <GradientStop Offset=".49" Color="#0386C5"/>
-                        <GradientStop Offset=".6" Color="#26DCED"/>
-                        <GradientStop Offset="1" Color="#A2FFF4"/>
-                      </LinearGradientBrush>
-                    </Path.Fill>
-                  </Path>
+                  <Border CornerRadius="28" Background="#080808"/>
+                  <Path Fill="White" Data="M45.5 32.8 L22 86 C31.7 87.8 40.5 91.5 49 97 L64 63 C55 54 48.5 43 45.5 32.8 Z"/>
+                  <Path Fill="White" Data="M79 30 C88 35.8 97 39.7 106 41 L82 94 C78.5 81.5 72 71.2 64 63 Z"/>
                 </Grid>
               </Viewbox>
-              <TextBlock HorizontalAlignment="Center" Margin="0,14,0,5" FontSize="24" FontWeight="SemiBold" Text="notch UnseenN7"/>
-              <TextBlock HorizontalAlignment="Center" Foreground="#BEBEC5" Text="Version 2.3.0"/>
+              <TextBlock HorizontalAlignment="Center" Margin="0,14,0,5" FontSize="24" FontWeight="SemiBold" Text="Notch by N7"/>
+              <TextBlock HorizontalAlignment="Center" Foreground="#BEBEC5" Text="Version 2.4.1"/>
               <TextBlock Margin="14,24,14,0" TextAlignment="Center" TextWrapping="Wrap" FontSize="14"
                          Foreground="#EEEEF5" Text="Based on OpenPixel / NotchPixel Deck, originally created by justnightt (https://github.com/JustNightt/OpenPixel)."/>
             </StackPanel>
